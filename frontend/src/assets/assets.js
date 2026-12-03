@@ -82,6 +82,11 @@ import haven_bg_2 from "./haven_bg_2.webp";
 import still_her from "./still_her.png";
 import message_card from "./message_card.jpg";
 
+import bloom_new_bg from "./bloom_new_bg.webp";
+import color_bg from "./color_bg.webp";
+import iran_bg from "./iran_bg.webp";
+import rhythm_bg from "./rhythm_bg.webp";
+
 export const assets = {
   logo,
   logo_light,
@@ -161,4 +166,8 @@ export const assets = {
 
   still_her,
   message_card,
+  bloom_new_bg,
+  color_bg,
+  iran_bg,
+  rhythm_bg
 };
