@@ -4,8 +4,8 @@ import { Link } from "react-router-dom";
 
 const slides = [
   {
-    image: assets.haven_bg,
-    image_mobile: assets.haven_bg,
+    image: assets.bloom_new_bg,
+    image_mobile: assets.bloom_new_bg,
     title: "The Haven",
     subtitle: "Made for comfort, designed for Elegance. Shop the Haven",
     b_text: "SHOP NOW",
@@ -65,29 +65,29 @@ const slides = [
 
 const mobileAdditionalSlides = [
   {
-    image: assets.haven_bg,
-    image_mobile: assets.haven_bg,
-    title: "The Haven",
-    subtitle: "Made for comfort, designed for Elegance. Shop the Haven",
+    image: assets.iran_bg,
+    image_mobile: assets.iran_bg,
+    title: "Ìran Set",
+    subtitle: "An expression of heritage, carried forward. Shop the Ìran Set",
+    b_text: "SHOP NOW",
+    link: "/product/6b11bb3643d95456d1324eb3",
+  },
+   {
+    image: assets.bloom_new_bg,
+    image_mobile: assets.bloom_new_bg,
+    title: "First Bloom",
+    subtitle: "The first chapter of Unfold",
     b_text: "SHOP NOW",
     link: "/product/6a6a48abef6b304775cfc095",
   },
   {
-    image: assets.first_bloom2,
-    image_mobile: assets.first_bloom2,
-    title: "FIRST BLOOM",
-    subtitle: "Your favorite piece, now blossoming in two new colorways",
-    b_text: "SHOP NOW",
-    link: "/product/6928eb30d56b7f9f684dd2cf",
-  },
-  {
-    image: assets.alaafia_bg_mobile_2,
-    image_mobile: assets.alaafia_bg_mobile_2,
-    title: "Àlàáfíà - Peace",
+    image: assets.rhythm_bg,
+    image_mobile: assets.rhythm_bg,
+    title: "Haven - The Rhythm Set",
     subtitle:
-      "Experience the signature Àlàáfíà, reimagined in Green and Purple",
+      "A familiar expression, reimagined. Shop the Haven - The Rhythm Set",
     b_text: "SHOP NOW",
-    link: "/product/6928e4a7d56b7f9f684dd04e",
+    link: "/product/6b102c2e8d766220cb9dfc30",
   },
   // {
   //   image: assets.first_bloom3,
@@ -98,12 +98,12 @@ const mobileAdditionalSlides = [
   //   link: "/product/6928eb30d56b7f9f684dd2cf",
   // },
   {
-    image: assets.first_bloom1,
-    image_mobile: assets.first_bloom1,
-    title: "FIRST BLOOM - Bloom in your own color",
-    subtitle: "Now reintroduced in beloved hues and soft new tones",
+    image: assets.color_bg,
+    image_mobile: assets.color_bg,
+    title: "Color Code Design Collection",
+    subtitle: "A celebration of color. Shop the Color Code Design Collection",
     b_text: "SHOP NOW",
-    link: "/product/6928eb30d56b7f9f684dd2cf",
+    link: "/collection/the%20color%20code%20collection",
   },
   {
     image: assets.bg_main_4_mobile,
