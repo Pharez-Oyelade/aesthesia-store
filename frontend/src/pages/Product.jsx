@@ -217,7 +217,8 @@ const Product = () => {
       const filtered = productReviews.filter(
         (review) =>
           review.product === productData.name ||
-          review.product === productData.section,
+          (Boolean(productData.section) &&
+            review.product === productData.section),
       );
       setDisplayedReviews(filtered);
     }
@@ -439,7 +440,17 @@ const Product = () => {
             >
               Collections
             </Link>
-            {productData.section && (
+            {productData.isSingleDrop || !productData.section ? (
+              <>
+                <span aria-hidden="true">/</span>
+                <Link
+                  to="/single-drops"
+                  className="hover:text-[#691110] transition-colors"
+                >
+                  Single Drops
+                </Link>
+              </>
+            ) : (
               <>
                 <span aria-hidden="true">/</span>
                 <Link
@@ -518,6 +529,11 @@ const Product = () => {
             {/* Product Details & Purchasing Flow */}
             <div className="flex-1 flex flex-col gap-6 justify-between">
               <div>
+                {(productData.isSingleDrop || !productData.section) && (
+                  <span className="inline-block mb-2 px-3 py-1 rounded-full bg-amber-100 text-amber-900 text-xs font-bold uppercase tracking-wider">
+                    Single Drop
+                  </span>
+                )}
                 <h1 className="font-bold text-2xl sm:text-3xl md:text-4xl text-gray-900 mb-1.5">
                   {productData.name}
                 </h1>
@@ -1265,6 +1281,7 @@ const Product = () => {
         <div className="max-w-6xl mx-auto px-4 mt-12 pb-32 md:pb-0">
           <RelatedProducts
             section={productData.section}
+            isSingleDrop={Boolean(productData.isSingleDrop || !productData.section)}
             currentProductId={productData._id}
           />
         </div>

@@ -48,13 +48,19 @@ export const buildProductPayload = (product, quantity = 1, options = {}) => {
       : undefined,
     content_type: "product",
     content_name: product?.name,
-    content_category: product?.section || product?.category,
+    content_category:
+      product?.section ||
+      (product?.isSingleDrop ? "Single Drop" : undefined) ||
+      product?.category,
     value: itemPrice * itemQuantity,
     currency: META_CURRENCY,
     num_items: itemQuantity,
     product_id: productId,
     product_name: product?.name,
-    product_category: product?.section || product?.category,
+    product_category:
+      product?.section ||
+      (product?.isSingleDrop ? "Single Drop" : undefined) ||
+      product?.category,
     size: options.size || undefined,
     color: options.color || undefined,
     fit_length: options.fitLength || undefined,

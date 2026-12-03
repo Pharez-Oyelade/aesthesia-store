@@ -16,6 +16,7 @@ const Add = ({ token }) => {
   const [description, setDescription] = useState("");
   const [price, setPrice] = useState("");
   const [section, setSection] = useState("");
+  const [isSingleDrop, setIsSingleDrop] = useState(false);
   const [bestseller, setBestseller] = useState(false);
   const [preorder, setPreorder] = useState(false);
   const [sizes, setSizes] = useState([]);
@@ -58,6 +59,11 @@ const Add = ({ token }) => {
       setLoading(false);
       return;
     }
+    if (!isSingleDrop && !section) {
+      toast.error("Please select a collection or mark as a Single Drop");
+      setLoading(false);
+      return;
+    }
 
     try {
       const formData = new FormData();
@@ -68,7 +74,8 @@ const Add = ({ token }) => {
       formData.append("specificDetails", specificDetails);
       formData.append("description", description);
       formData.append("price", price);
-      formData.append("section", section);
+      formData.append("isSingleDrop", isSingleDrop);
+      formData.append("section", isSingleDrop ? "" : section);
       formData.append("bestseller", bestseller);
       formData.append("preorder", preorder);
       formData.append("sizes", JSON.stringify(sizes.length > 0 ? sizes : []));
@@ -103,7 +110,8 @@ const Add = ({ token }) => {
         setStory("");
         setDescription("");
         setPrice("");
-        setSection("clothes");
+        setSection("");
+        setIsSingleDrop(false);
         setBestseller(false);
         setPreorder(false);
         setSizes([]);
@@ -219,23 +227,72 @@ const Add = ({ token }) => {
           placeholder="Product Story"
         />
       </div>
+      <div>
+        <label className="mb-2 font-semibold text-gray-700 block">
+          Release Type
+        </label>
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+          <button
+            type="button"
+            onClick={() => setIsSingleDrop(false)}
+            className={`px-4 py-2.5 rounded-lg border-2 font-semibold text-sm transition text-left cursor-pointer ${
+              !isSingleDrop
+                ? "bg-red-50 border-red-600 text-red-700"
+                : "bg-gray-50 border-gray-200 text-gray-700 hover:bg-gray-100"
+            }`}
+          >
+            Collection Product
+            <span className="block text-xs font-normal text-gray-500 mt-0.5">
+              Assign this piece to an existing collection
+            </span>
+          </button>
+          <button
+            type="button"
+            onClick={() => {
+              setIsSingleDrop(true);
+              setSection("");
+            }}
+            className={`px-4 py-2.5 rounded-lg border-2 font-semibold text-sm transition text-left cursor-pointer ${
+              isSingleDrop
+                ? "bg-amber-50 border-amber-600 text-amber-800"
+                : "bg-gray-50 border-gray-200 text-gray-700 hover:bg-gray-100"
+            }`}
+          >
+            Single Drop (Standalone)
+            <span className="block text-xs font-normal text-gray-500 mt-0.5">
+              Publish directly without a parent collection
+            </span>
+          </button>
+        </div>
+      </div>
+
       <div className="flex flex-col sm:flex-row gap-4">
         <div className="flex-1">
           <label className="mb-2 font-semibold text-gray-700 block">
-            Collection
+            Collection{!isSingleDrop && "*"}
           </label>
           <select
             onChange={(e) => setSection(e.target.value)}
-            value={section}
-            className="w-full px-4 py-2 rounded-lg border border-gray-300 focus:ring-2 focus:ring-red-200 outline-none transition"
+            value={isSingleDrop ? "" : section}
+            disabled={isSingleDrop}
+            className="w-full px-4 py-2 rounded-lg border border-gray-300 focus:ring-2 focus:ring-red-200 outline-none transition disabled:bg-gray-100 disabled:text-gray-400 disabled:cursor-not-allowed"
           >
-            <option value="">Select a collection</option>
-            {availableSections.map((section) => (
-              <option key={section._id} value={section._id}>
-                {section.name}
+            <option value="">
+              {isSingleDrop
+                ? "Not required (Single Drop)"
+                : "Select a collection"}
+            </option>
+            {availableSections.map((sectionItem) => (
+              <option key={sectionItem._id} value={sectionItem._id}>
+                {sectionItem.name}
               </option>
             ))}
           </select>
+          {isSingleDrop && (
+            <p className="text-xs text-amber-700 mt-1.5">
+              This product will be published as a standalone single-drop.
+            </p>
+          )}
         </div>
         <div className="flex-1">
           <label className="mb-2 font-semibold text-gray-700 block">

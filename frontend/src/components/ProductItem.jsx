@@ -15,6 +15,7 @@ const ProductItem = memo(
     salePrice,
     preorder,
     soldOut,
+    isSingleDrop,
   }) => {
     const { currency, addToWishlist, wishlist, formatPrice, convertPrice } =
       useContext(shopContext);
@@ -36,47 +37,34 @@ const ProductItem = memo(
     return (
       <Link to={`/product/${id}`} className="text-gray-700 cursor-pointer">
         <div className="relative group overflow-hidden shadow-md hover:shadow-xl transition-all duration-300 rounded-3xl">
-          {/* Bestseller Tag */}
-          {bestseller && (
-            <span className="absolute left-2 top-2 z-10 bg-yellow-400 text-xs font-bold px-3 py-1 rounded-full shadow text-gray-900">
-              Bestseller
-            </span>
-          )}
-          {preorder && (
-            <span
-              className={`absolute left-2 z-10 bg-yellow-400 text-xs font-bold px-3 py-1 rounded-full shadow text-gray-900 ${
-                bestseller ? "top-10" : "top-2"
-              }`}
-            >
-              Preorder
-            </span>
-          )}
-          {onSale && (
-            <span
-              className={`absolute left-2 z-10 bg-red-500 text-xs font-bold px-3 py-1 rounded-full shadow text-white ${
-                bestseller && preorder
-                  ? "top-18"
-                  : bestseller || preorder
-                    ? "top-10"
-                    : "top-2"
-              } `}
-            >
-              Sale
-            </span>
-          )}
-          {soldOut && (
-            <span
-              className={`absolute left-2 z-10 bg-red-500 text-xs font-bold px-3 py-1 rounded-full shadow text-white ${
-                bestseller && preorder
-                  ? "top-18"
-                  : bestseller || preorder
-                    ? "top-10"
-                    : "top-2"
-              } `}
-            >
-              Sold Out
-            </span>
-          )}
+          {/* Status & Release Badges */}
+          <div className="absolute left-2 top-2 z-10 flex flex-col items-start gap-1.5">
+            {isSingleDrop && (
+              <span className="bg-white/90 backdrop-blur-xs text-xs font-bold px-3 py-1 rounded-full shadow text-gray-900">
+                Single Drop
+              </span>
+            )}
+            {bestseller && (
+              <span className="bg-yellow-400 text-xs font-bold px-3 py-1 rounded-full shadow text-gray-900">
+                Bestseller
+              </span>
+            )}
+            {preorder && (
+              <span className="bg-yellow-400 text-xs font-bold px-3 py-1 rounded-full shadow text-gray-900">
+                Preorder
+              </span>
+            )}
+            {onSale && (
+              <span className="bg-red-500 text-xs font-bold px-3 py-1 rounded-full shadow text-white">
+                Sale
+              </span>
+            )}
+            {soldOut && (
+              <span className="bg-red-500 text-xs font-bold px-3 py-1 rounded-full shadow text-white">
+                Sold Out
+              </span>
+            )}
+          </div>
 
           {/* <img
             onMouseEnter={() => {

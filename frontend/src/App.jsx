@@ -34,6 +34,7 @@ const CollectionPage = lazy(() => import("./pages/CollectionPage"));
 const ShippingPolicy = lazy(() => import("./pages/ShippingPolicy"));
 const PromoPage = lazy(() => import("./pages/PromoPage"));
 const ChannelPage = lazy(() => import("./pages/ChannelPage"));
+const SingleDrops = lazy(() => import("./pages/SingleDrops"));
 
 // Loading component for fallback
 const LoadingFallback = () => (
@@ -108,6 +109,7 @@ const App = () => {
           <div className="px-4 sm:px-[5vw] md:px-[7vw] lg:px-[9vw] mt-20 pt-10">
             <Routes>
               <Route path="/collection" element={<Collection />} />
+              <Route path="/single-drops" element={<SingleDrops />} />
               <Route path="/about" element={<About />} />
               <Route path="/contact" element={<Contact />} />
               <Route path="/product/:productId" element={<Product />} />

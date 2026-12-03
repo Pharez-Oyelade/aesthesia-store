@@ -290,9 +290,17 @@ const Navbar = () => {
               </NavLink>
 
               {/* Mobile: show subsections under COLLECTION */}
-              {collection && collection.length > 0 && (
-                <div className="pl-4 pt-2 pb-2 flex flex-col gap-2 border-l border-gray-100">
-                  {collection
+              <div className="pl-4 pt-2 pb-2 flex flex-col gap-2 border-l border-gray-100">
+                <Link
+                  to="/single-drops"
+                  onClick={() => setIsVisible(false)}
+                  className="text-sm font-medium text-red-800 py-1 pl-1 hover:underline"
+                >
+                  Single Drops
+                </Link>
+                {collection &&
+                  collection.length > 0 &&
+                  collection
                     .map((col, idx) => {
                       const name =
                         typeof col === "string" ? col : col?.name || "";
@@ -312,8 +320,7 @@ const Navbar = () => {
                       );
                     })
                     .reverse()}
-                </div>
-              )}
+              </div>
             </div>
             <NavLink
               onClick={() => setIsVisible(false)}
@@ -345,6 +352,15 @@ const Navbar = () => {
           onMouseLeave={() => setCollectionDropdown(false)}
           className="absolute top-full left-0 w-full bg-white m-0 p-0 shadow-md flex justify-center gap-10 py-5"
         >
+          <div className="flex flex-col items-start gap-2">
+            <Link
+              to="/single-drops"
+              onClick={() => setCollectionDropdown(false)}
+              className="font-semibold text-red-800 hover:underline"
+            >
+              Single Drops
+            </Link>
+          </div>
           {collection
             .map((col) => (
               <div
@@ -354,6 +370,7 @@ const Navbar = () => {
                 {col.name && (
                   <Link
                     to={`/collection/${col.name.toLowerCase()}`}
+                    onClick={() => setCollectionDropdown(false)}
                     className="font-semibold hover:underline"
                   >
                     {col.name}
