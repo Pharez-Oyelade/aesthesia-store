@@ -98,12 +98,12 @@ const mobileAdditionalSlides = [
   //   link: "/product/6928eb30d56b7f9f684dd2cf",
   // },
   {
-    image: assets.first_bloom1,
-    image_mobile: assets.first_bloom1,
-    title: "FIRST BLOOM - Bloom in your own color",
-    subtitle: "Now reintroduced in beloved hues and soft new tones",
+    image: assets.color_bg,
+    image_mobile: assets.color_bg,
+    title: "Color Code Design Collection",
+    subtitle: "A celebration of color. Shop the Color Code Design Collection",
     b_text: "SHOP NOW",
-    link: "/product/6928eb30d56b7f9f684dd2cf",
+    link: "/collection/the%20color%20code%20collection",
   },
   {
     image: assets.bg_main_4_mobile,
