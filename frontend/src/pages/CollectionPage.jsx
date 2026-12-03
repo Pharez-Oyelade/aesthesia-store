@@ -19,9 +19,10 @@ const CollectionPage = () => {
   useEffect(() => {
     if (products && products.length > 0) {
       const filteredProducts = products.filter((item) => {
+        if (item.isSingleDrop) return false;
         const productSection = item.section?.toLowerCase?.() || "";
         const currentSection = sectionName?.toLowerCase?.() || "";
-        return productSection === currentSection;
+        return Boolean(currentSection) && productSection === currentSection;
       });
       setSectionProducts(filteredProducts);
       setCurrentSlide(0); // Reset slide when section changes

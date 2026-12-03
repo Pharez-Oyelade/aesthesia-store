@@ -36,7 +36,14 @@ const productSchema = new mongoose.Schema({
   },
   section: {
     type: String,
-    required: true,
+    required: function () {
+      return !this.isSingleDrop;
+    },
+    default: "",
+  },
+  isSingleDrop: {
+    type: Boolean,
+    default: false,
   },
   sizes: {
     type: Array,

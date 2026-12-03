@@ -12,7 +12,8 @@ const CollectionDisplay = ({ section }) => {
 
   // Filter products by section
   const filteredProducts = products.filter(
-    (product) => product.section === section
+    (product) =>
+      Boolean(section) && !product.isSingleDrop && product.section === section
   );
 
   // Pagination logic

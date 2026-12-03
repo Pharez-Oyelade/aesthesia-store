@@ -24,7 +24,10 @@ export const buildProductPayload = (product, quantity = 1) => {
       {
         content_id: productId,
         content_name: product?.name,
-        content_category: product?.section || product?.category,
+        content_category:
+          product?.section ||
+          (product?.isSingleDrop ? "Single Drop" : undefined) ||
+          product?.category,
         quantity: itemQuantity,
         price: itemPrice,
       }

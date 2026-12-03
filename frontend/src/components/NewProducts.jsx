@@ -54,6 +54,7 @@ const NewProducts = () => {
               preorder={lp.preorder}
               onSale={lp.onSale}
               salePrice={lp.salePrice}
+              isSingleDrop={Boolean(lp.isSingleDrop || !lp.section)}
             />
           ))}
         </div>

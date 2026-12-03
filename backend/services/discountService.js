@@ -135,6 +135,8 @@ export const calculateDiscountBaseFromItems = async (items = [], campaign) => {
     const isEligible =
       discountScope === "all" ||
       (discountScope === "collection" &&
+        !product.isSingleDrop &&
+        Boolean(productCollection) &&
         normalizedCollections.includes(productCollection)) ||
       (discountScope === "product" &&
         eligibleProducts.includes(String(productId)));

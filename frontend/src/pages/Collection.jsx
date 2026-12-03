@@ -8,6 +8,7 @@ import ProductItem from "../components/ProductItem";
 import SortSelect from "../components/SortSelect";
 
 const PRODUCTS_PER_PAGE = 20;
+const SINGLE_DROP_FILTER = "__SINGLE_DROP__";
 
 const Collection = () => {
   const { products, search, showSearch, collection } = useContext(shopContext);
@@ -86,16 +87,24 @@ const Collection = () => {
   useEffect(() => {
     let filtered = products.slice().reverse();
     if (showSearch && search) {
-      filtered = filtered.filter(
-        (item) =>
-          item.name.toLowerCase().includes(search.toLowerCase()) ||
-          item.section.toLowerCase().includes(search.toLowerCase())
-      );
+      const q = search.toLowerCase();
+      filtered = filtered.filter((item) => {
+        const nameMatch = (item.name || "").toLowerCase().includes(q);
+        const sectionMatch = (item.section || "").toLowerCase().includes(q);
+        const singleDropMatch =
+          (item.isSingleDrop || !item.section) &&
+          ("single drop".includes(q) || "single-drop".includes(q));
+        return nameMatch || sectionMatch || singleDropMatch;
+      });
     }
     if (sectionFilter.length > 0) {
-      filtered = filtered.filter((item) =>
-        sectionFilter.includes(item.section)
-      );
+      filtered = filtered.filter((item) => {
+        const isDrop = Boolean(item.isSingleDrop || !item.section);
+        if (isDrop) {
+          return sectionFilter.includes(SINGLE_DROP_FILTER);
+        }
+        return sectionFilter.includes(item.section);
+      });
     }
 
     // Sort after filtering
@@ -111,6 +120,7 @@ const Collection = () => {
     }
 
     setFilterProducts(filtered);
+    setCurrentPage(1);
   }, [sectionFilter, search, showSearch, products, sortType]);
 
   if (!products || products.length === 0) {
@@ -151,6 +161,16 @@ const Collection = () => {
               COLLECTIONS
             </p>
             <div className="flex flex-col gap-3 text-sm font-light text-gray-700">
+              <div className="flex items-center gap-2">
+                <input
+                  type="checkbox"
+                  id="section-single-drop"
+                  value={SINGLE_DROP_FILTER}
+                  checked={sectionFilter.includes(SINGLE_DROP_FILTER)}
+                  onChange={toggleSection}
+                />
+                <label htmlFor="section-single-drop">Single Drops</label>
+              </div>
               {collection.map((section, index) => {
                 // support both string and object section representations
                 const displayName =
@@ -193,7 +213,7 @@ const Collection = () => {
           <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-6">
             {paginatedProducts.map((item, index) => (
               <ProductItem
-                key={index}
+                key={item._id || index}
                 id={item._id}
                 name={item.name}
                 price={item.price}
@@ -203,6 +223,7 @@ const Collection = () => {
                 onSale={item.onSale}
                 soldOut={item.soldOut}
                 salePrice={item.salePrice}
+                isSingleDrop={Boolean(item.isSingleDrop || !item.section)}
               />
             ))}
           </div>

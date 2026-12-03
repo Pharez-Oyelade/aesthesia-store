@@ -57,6 +57,10 @@ const Footer = () => {
             </li>
 
             <li className="cursor-pointer">
+              <Link to="/single-drops">Single Drops</Link>
+            </li>
+
+            <li className="cursor-pointer">
               <Link to="/collection/unfold">Unfold</Link>
             </li>
 

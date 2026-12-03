@@ -16,11 +16,14 @@ const List = ({ token }) => {
   const [showConfirm, setShowConfirm] = useState(false);
   const [selectedProduct, setSelectedProduct] = useState(null);
   const [editProduct, setEditProduct] = useState(null); // product being edited
+  const [availableSections, setAvailableSections] = useState([]);
+  const [releaseFilter, setReleaseFilter] = useState("all");
   const [editFields, setEditFields] = useState({
     name: "",
     description: "",
     price: "",
     section: "",
+    isSingleDrop: false,
     sizes: [],
     bestseller: false,
     onSale: false,
@@ -107,16 +110,37 @@ const List = ({ token }) => {
       : assets.upload_area;
   };
 
+  const fetchSections = async () => {
+    try {
+      const response = await axios.get(backendUrl + "/api/section/list");
+      if (response.data.success) {
+        setAvailableSections(response.data.sections || []);
+      }
+    } catch (error) {
+      console.log(error);
+    }
+  };
+
   useEffect(() => {
     fetchList();
+    fetchSections();
   }, []);
 
-  // Filtered list based on search
+  // Filtered list based on release type & search
   const filteredList = list.filter((item) => {
-    const q = search.toLowerCase();
+    const isDrop = Boolean(item.isSingleDrop || !item.section);
+    if (releaseFilter === "single-drop" && !isDrop) return false;
+    if (releaseFilter === "collection" && isDrop) return false;
+
+    const q = search.toLowerCase().trim();
+    if (!q) return true;
     return (
-      item.name.toLowerCase().includes(q) ||
-      (item.section && item.section.toLowerCase().includes(q))
+      (item.name || "").toLowerCase().includes(q) ||
+      (item.section || "").toLowerCase().includes(q) ||
+      (isDrop &&
+        ("single drop".includes(q) ||
+          "single-drop".includes(q) ||
+          "standalone".includes(q)))
     );
   });
 
@@ -135,10 +159,31 @@ const List = ({ token }) => {
           </button>
         </div>
 
+        <div className="flex flex-wrap gap-2 mb-4">
+          {[
+            { id: "all", label: "All" },
+            { id: "collection", label: "Collections" },
+            { id: "single-drop", label: "Single Drops" },
+          ].map((tab) => (
+            <button
+              key={tab.id}
+              type="button"
+              onClick={() => setReleaseFilter(tab.id)}
+              className={`px-3.5 py-1.5 rounded-full text-sm font-semibold transition cursor-pointer ${
+                releaseFilter === tab.id
+                  ? "bg-red-700 text-white shadow-sm"
+                  : "bg-gray-100 text-gray-700 hover:bg-gray-200"
+              }`}
+            >
+              {tab.label}
+            </button>
+          ))}
+        </div>
+
         {showSearch && (
           <input
             type="text"
-            placeholder="Search by name or section..."
+            placeholder="Search by name, collection, or 'single drop'..."
             value={search}
             onChange={(e) => setSearch(e.target.value)}
             className="mb-4 px-4 py-2 border rounded-lg w-full focus:ring-2 focus:ring-red-200 outline-none transition"
@@ -155,7 +200,7 @@ const List = ({ token }) => {
           {filteredList.map((item, index) => (
             <div
               className="grid grid-cols-[1fr] md:grid-cols-[1fr_3fr_1fr_1fr_1fr] items-center gap-2 py-3 px-4 border-b border-gray-100 text-base bg-white hover:bg-gray-50 transition rounded-xl border-2"
-              key={index}
+              key={item._id || index}
             >
               <img
                 className="w-14 h-14 object-cover rounded-lg border"
@@ -163,7 +208,15 @@ const List = ({ token }) => {
                 alt=""
               />
               <p className="font-medium">{item.name}</p>
-              <p>{item.section}</p>
+              <div>
+                {item.isSingleDrop || !item.section ? (
+                  <span className="inline-block px-2.5 py-0.5 text-xs font-semibold rounded-full bg-amber-100 text-amber-800">
+                    Single Drop
+                  </span>
+                ) : (
+                  <p>{item.section}</p>
+                )}
+              </div>
               <p className="flex items-center gap-1 font-semibold text-red-700">
                 {currency}
                 {item.price}
@@ -186,6 +239,7 @@ const List = ({ token }) => {
                         specificDetails: item.specificDetails || "",
                         price: item.price || "",
                         section: item.section || "",
+                        isSingleDrop: Boolean(item.isSingleDrop || !item.section),
                         weight: item.weight || "",
                         // store colors as array
                         colors: item.colors || [],
@@ -232,6 +286,10 @@ const List = ({ token }) => {
             <form
               onSubmit={async (e) => {
                 e.preventDefault();
+                if (!editFields.isSingleDrop && !String(editFields.section || "").trim()) {
+                  toast.error("Please select a collection or mark as a Single Drop");
+                  return;
+                }
                 setIsSaving(true);
                 try {
                   const formData = new FormData();
@@ -244,7 +302,11 @@ const List = ({ token }) => {
                     editFields.specificDetails || "",
                   );
                   formData.append("price", editFields.price || "");
-                  formData.append("section", editFields.section || "");
+                  formData.append("isSingleDrop", editFields.isSingleDrop);
+                  formData.append(
+                    "section",
+                    editFields.isSingleDrop ? "" : editFields.section || "",
+                  );
                   formData.append("weight", editFields.weight || "0");
                   formData.append("bestseller", editFields.bestseller);
                   formData.append("preorder", editFields.preorder);
@@ -282,6 +344,7 @@ const List = ({ token }) => {
                     await fetchList();
                   } else {
                     toast.error(response.data.message);
+                    setIsSaving(false);
                   }
                 } catch (error) {
                   toast.error(error.message);
@@ -327,6 +390,69 @@ const List = ({ token }) => {
                   }
                 />
               </label>
+
+              <div className="flex flex-col gap-2">
+                <span className="font-medium">Release Type</span>
+                <div className="flex gap-2">
+                  <button
+                    type="button"
+                    onClick={() =>
+                      setEditFields((f) => ({ ...f, isSingleDrop: false }))
+                    }
+                    className={`flex-1 px-3 py-2 rounded-lg border text-sm font-semibold transition cursor-pointer ${
+                      !editFields.isSingleDrop
+                        ? "bg-red-50 border-red-600 text-red-700"
+                        : "bg-gray-50 border-gray-200 text-gray-700"
+                    }`}
+                  >
+                    Collection
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() =>
+                      setEditFields((f) => ({
+                        ...f,
+                        isSingleDrop: true,
+                        section: "",
+                      }))
+                    }
+                    className={`flex-1 px-3 py-2 rounded-lg border text-sm font-semibold transition cursor-pointer ${
+                      editFields.isSingleDrop
+                        ? "bg-amber-50 border-amber-600 text-amber-800"
+                        : "bg-gray-50 border-gray-200 text-gray-700"
+                    }`}
+                  >
+                    Single Drop
+                  </button>
+                </div>
+                {!editFields.isSingleDrop && (
+                  <label className="font-medium mt-1">
+                    Collection
+                    <select
+                      className="w-full px-3 py-2 border rounded-lg mt-1"
+                      value={editFields.section || ""}
+                      onChange={(e) =>
+                        setEditFields((f) => ({ ...f, section: e.target.value }))
+                      }
+                    >
+                      <option value="">Select a collection</option>
+                      {editFields.section &&
+                        !availableSections.some(
+                          (sec) => sec.name === editFields.section,
+                        ) && (
+                          <option value={editFields.section}>
+                            {editFields.section}
+                          </option>
+                        )}
+                      {availableSections.map((sec) => (
+                        <option key={sec._id} value={sec.name}>
+                          {sec.name}
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+                )}
+              </div>
               <div className="flex gap-2">
                 <label className="font-medium">
                   Price

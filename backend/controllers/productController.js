@@ -18,6 +18,22 @@ const parseArrayField = (value) => {
 
 const parseBooleanField = (value) => value === true || value === "true";
 
+/**
+ * Resolves a section ObjectId or section name string to a stored collection name.
+ * Returns null if an ObjectId was supplied that does not match any section.
+ */
+const resolveSectionName = async (sectionValue) => {
+  const trimmed = String(sectionValue || "").trim();
+  if (!trimmed) return "";
+
+  if (mongoose.Types.ObjectId.isValid(trimmed)) {
+    const sectionDoc = await sectionModel.findById(trimmed);
+    return sectionDoc?.name || null;
+  }
+
+  return trimmed;
+};
+
 const uploadProductImage = async (file) => {
   const result = await cloudinary.uploader.upload(file.path, {
     resource_type: "image",
@@ -49,6 +65,7 @@ const addProduct = async (req, res) => {
       specificDetails,
       story,
       section,
+      isSingleDrop,
       sizes,
       colors,
       bestseller,
@@ -58,6 +75,15 @@ const addProduct = async (req, res) => {
       weight,
       fitLength,
     } = req.body;
+
+    const singleDrop = parseBooleanField(isSingleDrop);
+
+    if (!singleDrop && (!section || !String(section).trim())) {
+      return res.json({
+        success: false,
+        message: "Please select a collection or mark this product as a single-drop",
+      });
+    }
 
     // Validate price
     if (!price || isNaN(Number(price)) || Number(price) <= 0) {
@@ -79,12 +105,15 @@ const addProduct = async (req, res) => {
 
     let imagesData = await getProductImagesFromRequest(req.files);
 
-    // If section is an ObjectId, look up the section name
-    let sectionName = section;
-    if (section && mongoose.Types.ObjectId.isValid(section)) {
-      const sectionDoc = await sectionModel.findById(section);
-      if (sectionDoc && sectionDoc.name) {
-        sectionName = sectionDoc.name;
+    // Resolve collection name unless marked as single-drop
+    let sectionName = "";
+    if (!singleDrop) {
+      sectionName = await resolveSectionName(section);
+      if (sectionName === null) {
+        return res.json({
+          success: false,
+          message: "Selected collection was not found",
+        });
       }
     }
 
@@ -98,6 +127,7 @@ const addProduct = async (req, res) => {
       salePrice: salePrice ? Number(salePrice) : 0,
       price: Number(price),
       section: sectionName,
+      isSingleDrop: singleDrop,
       bestseller: bestseller === true || bestseller === "true" ? true : false,
       preorder: preorder === true || preorder === "true" ? true : false,
       sizes: parseArrayField(sizes),
@@ -132,6 +162,7 @@ const updateProduct = async (req, res) => {
       specificDetails,
       price,
       section,
+      isSingleDrop,
       sizes,
       colors,
       bestseller,
@@ -149,13 +180,47 @@ const updateProduct = async (req, res) => {
       return res.json({ success: false, message: "Product not found" });
     }
 
+    const nextIsSingleDrop =
+      typeof isSingleDrop !== "undefined"
+        ? parseBooleanField(isSingleDrop)
+        : Boolean(product.isSingleDrop);
+
+    let resolvedSection;
+    if (nextIsSingleDrop) {
+      resolvedSection = "";
+    } else if (typeof section !== "undefined") {
+      resolvedSection = await resolveSectionName(section);
+      if (resolvedSection === null) {
+        return res.json({
+          success: false,
+          message: "Selected collection was not found",
+        });
+      }
+      if (!resolvedSection) {
+        return res.json({
+          success: false,
+          message: "Collection is required unless product is a single-drop",
+        });
+      }
+    } else if (!product.section || !String(product.section).trim()) {
+      return res.json({
+        success: false,
+        message: "Collection is required unless product is a single-drop",
+      });
+    }
+
     const updateFields = {
       ...(name && { name }),
       ...(description && { description }),
       ...(tagline && { tagline }),
       ...(specificDetails && { specificDetails }),
       ...(price && { price: Number(price) }),
-      ...(section && { section }),
+      ...(typeof isSingleDrop !== "undefined" && {
+        isSingleDrop: nextIsSingleDrop,
+      }),
+      ...(typeof resolvedSection !== "undefined" && {
+        section: resolvedSection,
+      }),
       ...(sizes && { sizes: parseArrayField(sizes) }),
       ...(colors && { colors: parseArrayField(colors) }),
       ...(typeof bestseller !== "undefined" && {
@@ -219,7 +284,18 @@ const updateProduct = async (req, res) => {
 // function for listing all products
 const listProducts = async (req, res) => {
   try {
-    const products = await productModel.find({});
+    const { type } = req.query;
+    let filter = {};
+    if (type === "single-drop") {
+      filter = { $or: [{ isSingleDrop: true }, { section: { $in: ["", null] } }] };
+    } else if (type === "collection") {
+      filter = {
+        isSingleDrop: { $ne: true },
+        section: { $nin: ["", null] },
+      };
+    }
+
+    const products = await productModel.find(filter);
     res.json({ success: true, products });
   } catch (error) {
     console.log(error);
