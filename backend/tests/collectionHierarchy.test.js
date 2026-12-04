@@ -7,11 +7,14 @@ import {
 } from "../utils/sectionHelpers.js";
 import {
   buildCollectionTree,
+  filterVisibleCollections,
+  filterVisibleProducts,
   findCollectionFromRoute,
   getCollectionBannerUrl,
   getCollectionHierarchyForProduct,
   getCollectionUrl,
   isHairCollection,
+  isHiddenHairCollection,
   isProductDirectlyInCollection,
   isProductInCollectionOrSub,
 } from "../../frontend/src/utils/collectionHelpers.js";
@@ -179,5 +182,64 @@ test("frontend collectionHelpers: builds tree, routes, and rolled-up product mat
   assert.equal(
     getCollectionBannerUrl(sampleCollections[1], sampleCollections[0], [], sampleCollections),
     "https://cdn.example.com/unfold.jpg",
+  );
+});
+
+test("frontend collectionHelpers: hides all hair / Still Her collections and products", () => {
+  const extendedCollections = [
+    ...sampleCollections,
+    {
+      _id: "col-wigs",
+      name: "Wigs",
+      slug: "wigs",
+      parentSection: null,
+      bannerImage: [],
+    },
+  ];
+
+  assert.equal(isHiddenHairCollection(extendedCollections[3], extendedCollections), true);
+  assert.equal(isHiddenHairCollection(extendedCollections[4], extendedCollections), true);
+  assert.equal(isHiddenHairCollection(extendedCollections[5], extendedCollections), true);
+  assert.equal(isHiddenHairCollection(extendedCollections[0], extendedCollections), false);
+  assert.equal(isHiddenHairCollection(extendedCollections[1], extendedCollections), false);
+
+  const visibleCols = filterVisibleCollections(extendedCollections);
+  assert.deepEqual(
+    visibleCols.map((c) => c._id),
+    ["col-unfold", "col-dresses", "col-tops"],
+  );
+
+  // Hidden collections are also unreachable via route lookup once filtered
+  assert.equal(
+    findCollectionFromRoute({ sectionName: "still-her" }, visibleCols).collectionData,
+    null,
+  );
+  assert.equal(
+    findCollectionFromRoute({ sectionName: "curly-wigs" }, visibleCols).collectionData,
+    null,
+  );
+  assert.equal(
+    findCollectionFromRoute(
+      { sectionName: "still-her", subSectionName: "curly-wigs" },
+      visibleCols,
+    ).collectionData,
+    null,
+  );
+
+  const allProducts = [
+    { _id: "p-dress", section: "Dresses", sectionId: "col-dresses", isSingleDrop: false },
+    { _id: "p-drop", section: "", sectionId: null, isSingleDrop: true },
+    { _id: "p-still-her", section: "Still Her", sectionId: "col-still-her", isSingleDrop: false },
+    { _id: "p-curly-sub", section: "Curly Wigs", sectionId: "col-curly-wigs", isSingleDrop: false },
+    { _id: "p-curly-legacy", section: "Curly Wigs", sectionId: null, isSingleDrop: false },
+    { _id: "p-wigs", section: "wigs", sectionId: null, isSingleDrop: false },
+    { _id: "p-hair", section: "Hair", sectionId: null, isSingleDrop: false },
+    { _id: "p-by-id-only", section: "", sectionId: "col-curly-wigs", isSingleDrop: false },
+  ];
+
+  const visibleProducts = filterVisibleProducts(allProducts, extendedCollections);
+  assert.deepEqual(
+    visibleProducts.map((p) => p._id),
+    ["p-dress", "p-drop"],
   );
 });

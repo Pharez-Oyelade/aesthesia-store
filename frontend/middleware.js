@@ -25,6 +25,8 @@
 //   }
 // }
 
+import { isHairCollection } from "./src/utils/collectionHelpers.js";
+
 export const config = {
   matcher: ["/product/:id*"],
 };
@@ -49,16 +51,24 @@ export default async function middleware(req) {
   const productId = url.pathname.split("/").pop();
 
   try {
-    const res = await fetch(
-      `https://aesthesia-store-backend.onrender.com/api/product/single`,
-      {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ productId }),
-      },
-    );
+    const [res, sectionsRes] = await Promise.all([
+      fetch(
+        `https://aesthesia-store-backend.onrender.com/api/product/single`,
+        {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ productId }),
+        },
+      ),
+      fetch(`https://aesthesia-store-backend.onrender.com/api/section/list`),
+    ]);
     const data = await res.json();
+    const sectionsData = sectionsRes.ok ? await sectionsRes.json() : {};
+    const sections = sectionsData.categories ?? sectionsData.sections ?? [];
     const product = data.product; // adjust to match your API response shape
+    if (!product || isHairCollection(product, sections)) {
+      return;
+    }
 
     const title = product.name;
     const description = `Shop ${product.name} on Aesthesia Haven`;
