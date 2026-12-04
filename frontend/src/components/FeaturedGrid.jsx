@@ -20,7 +20,7 @@ const FeaturedGrid = () => {
     {
       title: "THE COLOR CODE COLLECTION",
       desc: "Where Color becomes emotion- and emotion becomes you",
-      link: "/collection/the color code collection",
+      link: "/collection/the color code design collection",
     },
     {
       title: "THE RERE COLLECTION",
