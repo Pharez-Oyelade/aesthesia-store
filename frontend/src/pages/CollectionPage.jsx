@@ -152,11 +152,17 @@ const CollectionPage = () => {
     (s) => String(s._id) === String(activeSubFilter),
   );
 
+  const activeSlidePrice = activeSlideProduct
+    ? activeSlideProduct.onSale && Number(activeSlideProduct.salePrice) > 0
+      ? activeSlideProduct.salePrice
+      : activeSlideProduct.price
+    : 0;
+
   return (
     <div className="min-h-screen">
       {heroBannerUrl ? (
-        <div className="px-4 sm:px-10 lg:px-10 pb-6">
-          <div className="w-full min-h-[60vh] md:h-[70vh] mt-4 md:mt-8 rounded-3xl md:rounded-[2.5rem] flex flex-col md:flex-row items-center relative overflow-hidden shadow-2xl border border-gray-100 group">
+        <div className="px-0 sm:px-4 lg:px-8 pb-6">
+          <div className="w-full min-h-[56vh] md:h-[70vh] mt-2 sm:mt-4 md:mt-8 rounded-2xl sm:rounded-3xl md:rounded-[2.5rem] flex flex-col justify-between md:flex-row md:items-center relative overflow-hidden shadow-2xl border border-gray-100 group pb-4 md:pb-0">
             {/* Background Image (Collection Banner or Inherited Parent Banner) */}
             <div className="absolute inset-0 z-0 bg-gray-50">
               <img
@@ -164,47 +170,47 @@ const CollectionPage = () => {
                 alt={collectionData.name}
                 className="w-full h-full object-cover object-center opacity-90 transition-transform duration-1000 md:group-hover:scale-105"
               />
-              <div className="absolute inset-0 bg-gradient-to-b md:bg-gradient-to-r from-white/85 via-white/80 to-black/20 md:to-transparent"></div>
+              <div className="absolute inset-0 bg-gradient-to-b md:bg-gradient-to-r from-white/85 via-white/80 to-black/25 md:to-transparent"></div>
             </div>
 
             {/* Text Section (Left) */}
-            <div className="text-center md:text-left flex flex-col items-center md:items-start z-10 w-full md:w-[60%] lg:w-[55%] px-6 md:px-12 lg:px-20 relative h-full justify-center pt-10 pb-40 md:pb-0 md:py-0">
-              <div className="inline-block px-4 py-1.5 mb-4 md:mb-6 border border-gray-200 bg-white/60 backdrop-blur-md text-gray-900 rounded-full text-xs font-bold tracking-widest uppercase shadow-sm">
+            <div className="text-center md:text-left flex flex-col items-center md:items-start z-10 w-full md:w-[58%] lg:w-[55%] px-5 sm:px-8 md:px-12 lg:px-16 relative md:h-full justify-center pt-8 sm:pt-10 pb-4 md:py-0">
+              <div className="inline-block px-3.5 py-1.5 mb-3 sm:mb-4 md:mb-6 border border-gray-200 bg-white/70 backdrop-blur-md text-gray-900 rounded-full text-[11px] sm:text-xs font-bold tracking-widest uppercase shadow-sm max-w-full truncate">
                 {parentCollection
                   ? `${parentCollection.name} · Subcollection`
                   : collectionData.name}
               </div>
-              <h1 className="outfit-bold text-3xl sm:text-4xl md:text-5xl lg:text-6xl tracking-tight text-gray-900 mb-3 md:mb-5 leading-[1.1] capitalize max-w-full md:max-w-xl">
+              <h1 className="outfit-bold text-2xl sm:text-4xl md:text-5xl lg:text-6xl tracking-tight text-gray-900 mb-2 sm:mb-3 md:mb-5 leading-[1.1] capitalize max-w-full md:max-w-xl break-words">
                 {collectionData.bannerText || collectionData.name}
               </h1>
               {collectionData.tagline && (
-                <p className="text-base sm:text-lg md:text-xl text-gray-800 font-light tracking-wide mb-6 md:mb-8 max-w-md drop-shadow-sm">
+                <p className="text-sm sm:text-lg md:text-xl text-gray-800 font-light tracking-wide mb-2 md:mb-8 max-w-md drop-shadow-sm">
                   {collectionData.tagline}
                 </p>
               )}
             </div>
 
-            {/* Floating Product Card Carousel (Right/Bottom) */}
+            {/* Floating Product Card Carousel (Stacked safely on mobile, floating right on md+) */}
             {activeSlideProduct && (
               <div
                 onClick={() => navigate(`/product/${activeSlideProduct._id}`)}
-                className="absolute bottom-6 left-1/2 -translate-x-1/2 md:left-auto md:translate-x-0 md:bottom-12 md:right-12 z-20 bg-white/85 backdrop-blur-lg p-3 md:p-4 rounded-[2rem] shadow-2xl flex items-center gap-4 w-[90%] sm:w-[400px] md:w-[380px] lg:w-[420px] border border-white/60 group/card cursor-pointer hover:bg-white transition-colors duration-300"
+                className="relative md:absolute md:bottom-10 md:right-10 z-20 mx-3 sm:mx-auto md:mx-0 mt-4 md:mt-0 w-[calc(100%-1.5rem)] sm:w-[400px] md:w-[360px] lg:w-[420px] max-w-full overflow-hidden bg-white/90 backdrop-blur-lg p-2.5 sm:p-3.5 md:p-4 rounded-2xl sm:rounded-[2rem] shadow-2xl flex items-center gap-3 sm:gap-4 border border-white/60 group/card cursor-pointer hover:bg-white transition-colors duration-300"
               >
-                <div className="w-32 h-32 rounded-2xl overflow-hidden flex-shrink-0 p-2 flex items-center justify-center">
+                <div className="w-20 h-20 sm:w-24 sm:h-24 md:w-28 md:h-28 lg:w-32 lg:h-32 rounded-xl sm:rounded-2xl overflow-hidden shrink-0 flex items-center justify-center bg-gray-100">
                   <img
                     key={activeSlideProduct._id}
                     src={activeSlideProduct.image?.[0]?.url}
                     alt={activeSlideProduct.name}
-                    className="w-full h-full object-cover mix-blend-multiply group-hover/card:scale-110 transition-transform duration-500 rounded-2xl"
+                    className="w-full h-full object-cover group-hover/card:scale-110 transition-transform duration-500"
                   />
                 </div>
-                <div className="flex flex-col justify-center flex-1 pr-2">
-                  <div className="flex items-center justify-between gap-2 mb-1">
-                    <span className="px-2 py-0.5 bg-gray-900 text-white text-[10px] uppercase font-bold rounded-sm tracking-wider">
+                <div className="flex flex-col justify-center flex-1 min-w-0">
+                  <div className="flex items-center justify-between gap-2 mb-1 min-w-0">
+                    <span className="px-2 py-0.5 bg-gray-900 text-white text-[10px] uppercase font-bold rounded-sm tracking-wider shrink-0">
                       Featured
                     </span>
                     {displayedProducts.length > 1 && (
-                      <div className="flex gap-1.5">
+                      <div className="flex items-center gap-1 sm:gap-1.5 shrink-0">
                         {displayedProducts.slice(0, 5).map((_, idx) => (
                           <div
                             key={idx}
@@ -214,22 +220,23 @@ const CollectionPage = () => {
                       </div>
                     )}
                   </div>
-                  <h3 className="outfit-bold text-gray-900 text-base md:text-lg lg:text-xl line-clamp-1">
+                  <h3 className="outfit-bold text-gray-900 text-sm sm:text-base md:text-lg lg:text-xl truncate">
                     {activeSlideProduct.name}
                   </h3>
-                  <p className="text-gray-600 text-xs md:text-sm mt-0.5 mb-2 md:mb-3 line-clamp-2 leading-snug">
+                  <p className="text-gray-600 text-xs md:text-sm mt-0.5 mb-1.5 sm:mb-2 md:mb-3 line-clamp-2 leading-snug">
                     {activeSlideProduct.tagline ||
                       "Discover this collection highlight."}
                   </p>
-                  <div className="flex justify-between items-center w-full mt-1">
-                    <span className="outfit-bold text-gray-900 text-sm md:text-base">
+                  <div className="flex justify-between items-center gap-2 w-full mt-0.5 min-w-0">
+                    <span className="outfit-bold text-gray-900 text-sm md:text-base truncate">
                       {currency}
-                      {convertPrice(
-                        activeSlideProduct.salePrice ||
-                          activeSlideProduct.price,
-                      )}
+                      {convertPrice(activeSlidePrice)}
                     </span>
-                    <button className="w-8 h-8 md:w-10 md:h-10 rounded-full bg-black text-white flex items-center justify-center hover:bg-gray-800 transition-all group-hover/card:-rotate-45 shrink-0">
+                    <button
+                      type="button"
+                      aria-label={`View ${activeSlideProduct.name}`}
+                      className="w-8 h-8 md:w-10 md:h-10 rounded-full bg-black text-white flex items-center justify-center hover:bg-gray-800 transition-all group-hover/card:-rotate-45 shrink-0"
+                    >
                       <svg
                         xmlns="http://www.w3.org/2000/svg"
                         fill="none"
@@ -253,7 +260,7 @@ const CollectionPage = () => {
         </div>
       ) : null}
 
-      <div className="container mx-auto px-4 py-8">
+      <div className="container mx-auto px-0 sm:px-4 py-6 sm:py-8">
         {/* Hierarchical Breadcrumb */}
         <nav
           aria-label="Breadcrumb"
@@ -436,7 +443,7 @@ const CollectionPage = () => {
         )}
 
         {/* Display products grid */}
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-6">
+        <div className="grid grid-cols-2 md:grid-cols-3 xl:grid-cols-4 gap-3.5 sm:gap-6">
           {displayedProducts.map((product) => {
             const productCol = resolveProductCollection(product, collection);
             const showSubBadge =
@@ -448,7 +455,7 @@ const CollectionPage = () => {
               <div
                 key={product._id}
                 onClick={() => navigate(`/product/${product._id}`)}
-                className="cursor-pointer group"
+                className="cursor-pointer group min-w-0"
               >
                 <div className="aspect-[3/4] w-full overflow-hidden bg-gray-200 group-hover:opacity-75 rounded-2xl relative">
                   <img
@@ -457,21 +464,23 @@ const CollectionPage = () => {
                     className="h-full w-full object-cover object-center"
                   />
                   {showSubBadge && (
-                    <span className="absolute top-3 left-3 px-2.5 py-1 rounded-full bg-white/90 backdrop-blur-xs text-[11px] font-semibold text-gray-800 shadow-xs">
+                    <span className="absolute top-2.5 left-2.5 max-w-[calc(100%-1.25rem)] truncate px-2.5 py-1 rounded-full bg-white/90 backdrop-blur-xs text-[10px] sm:text-[11px] font-semibold text-gray-800 shadow-xs">
                       {productCol.name}
                     </span>
                   )}
                 </div>
-                <div className="mt-4 flex justify-between gap-2">
-                  <div>
-                    <h3 className="text-sm font-medium text-gray-900">
+                <div className="mt-3 sm:mt-4 flex flex-col sm:flex-row sm:justify-between gap-1 sm:gap-2 min-w-0">
+                  <div className="min-w-0">
+                    <h3 className="text-xs sm:text-sm font-medium text-gray-900 truncate">
                       {product.name}
                     </h3>
-                    <p className="mt-1 text-sm text-gray-500">
-                      {product.tagline}
-                    </p>
+                    {product.tagline && (
+                      <p className="mt-0.5 text-xs sm:text-sm text-gray-500 line-clamp-1">
+                        {product.tagline}
+                      </p>
+                    )}
                   </div>
-                  <p className="text-sm font-medium text-gray-900 shrink-0">
+                  <p className="text-xs sm:text-sm font-medium text-gray-900 shrink-0">
                     {product.onSale ? (
                       <>
                         <span className="line-through text-xs text-gray-400">
