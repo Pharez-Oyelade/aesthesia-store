@@ -4,9 +4,10 @@ import { BeatLoader } from "react-spinners";
 import { shopContext } from "../context/ShopContext";
 import Title from "./Title";
 import ProductItem from "./ProductItem";
+import { isHairCollection } from "../utils/collectionHelpers";
 
 const NewProducts = () => {
-  const { products } = useContext(shopContext);
+  const { products, collection } = useContext(shopContext);
   const [latestProducts, setLatestProducts] = useState([]);
 
   const [loading, setLoading] = useState(true);
@@ -15,12 +16,12 @@ const NewProducts = () => {
     // setLatestProducts(products.reverse().slice(0, 10));
     setLatestProducts(
       [...products]
-        .filter((item) => item.section !== "Still Her")
+        .filter((item) => !isHairCollection(item, collection))
         .reverse()
         .slice(0, 10),
     );
     setLoading(false);
-  }, [products]);
+  }, [products, collection]);
 
   if (loading) {
     return (

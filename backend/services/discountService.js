@@ -1,5 +1,6 @@
 import mongoose from "mongoose";
 import productModel from "../models/productModel.js";
+import sectionModel from "../models/sectionModel.js";
 import subscriberModel from "../models/subscriberModel.js";
 import campaignModel from "../models/campaignModel.js";
 
@@ -117,6 +118,27 @@ export const calculateDiscountBaseFromItems = async (items = [], campaign) => {
     ? campaign.eligibleProducts.map(String)
     : [];
 
+  // Load section hierarchy when collection scope is active so parent collections match their subcollections
+  let sectionsById = new Map();
+  let topLevelByName = new Map();
+  let anyByName = new Map();
+  if (discountScope === "collection" && normalizedCollections.length > 0) {
+    const sections = await sectionModel
+      .find({})
+      .select("_id name parentSection")
+      .lean();
+    for (const sec of sections) {
+      sectionsById.set(String(sec._id), sec);
+      const lower = normalizeText(sec.name);
+      if (!sec.parentSection && !topLevelByName.has(lower)) {
+        topLevelByName.set(lower, sec);
+      }
+      if (!anyByName.has(lower)) {
+        anyByName.set(lower, sec);
+      }
+    }
+  }
+
   let cartSubtotal = 0;
   let eligibleSubtotal = 0;
   let eligibleItemCount = 0;
@@ -132,12 +154,29 @@ export const calculateDiscountBaseFromItems = async (items = [], campaign) => {
     cartSubtotal += lineTotal;
 
     const productCollection = normalizeText(product.section);
+    let matchesCollection = false;
+    if (
+      discountScope === "collection" &&
+      !product.isSingleDrop &&
+      Boolean(productCollection)
+    ) {
+      const matchedSection =
+        (product.sectionId && sectionsById.get(String(product.sectionId))) ||
+        topLevelByName.get(productCollection) ||
+        anyByName.get(productCollection);
+      const parentSection =
+        matchedSection?.parentSection &&
+        sectionsById.get(String(matchedSection.parentSection));
+
+      matchesCollection =
+        normalizedCollections.includes(productCollection) ||
+        (Boolean(parentSection) &&
+          normalizedCollections.includes(normalizeText(parentSection.name)));
+    }
+
     const isEligible =
       discountScope === "all" ||
-      (discountScope === "collection" &&
-        !product.isSingleDrop &&
-        Boolean(productCollection) &&
-        normalizedCollections.includes(productCollection)) ||
+      matchesCollection ||
       (discountScope === "product" &&
         eligibleProducts.includes(String(productId)));
 

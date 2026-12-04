@@ -191,7 +191,10 @@ app.use((req, res, next) => {
       "no-store, no-cache, must-revalidate, private",
     );
   } else if (req.path.startsWith("/api/section")) {
-    res.setHeader("Cache-Control", "public, max-age=43200");
+    res.setHeader(
+      "Cache-Control",
+      "no-store, no-cache, must-revalidate, private",
+    );
   } else {
     res.setHeader(
       "Cache-Control",

@@ -2,29 +2,70 @@ import React, { useContext, useEffect, useState } from "react";
 import { shopContext } from "../context/ShopContext";
 import Title from "./Title";
 import ProductItem from "./ProductItem";
+import {
+  getCollectionHierarchyForProduct,
+  isProductDirectlyInCollection,
+  isProductInCollectionOrSub,
+} from "../utils/collectionHelpers";
 
 const RelatedProducts = ({
   section,
+  sectionId,
   currentProductId,
   isSingleDrop = false,
 }) => {
-  const { products } = useContext(shopContext);
+  const { products, collection } = useContext(shopContext);
   const [related, setRelated] = useState([]);
 
   useEffect(() => {
     if (products.length > 0) {
-      const productsCopy = products.filter((item) => {
-        if (item._id === currentProductId) return false;
-        if (isSingleDrop) {
-          return Boolean(item.isSingleDrop || !item.section);
+      if (isSingleDrop) {
+        const dropMatches = products.filter(
+          (item) =>
+            item._id !== currentProductId &&
+            Boolean(item.isSingleDrop || !item.section),
+        );
+        setRelated(dropMatches.slice(0, 5));
+        return;
+      }
+
+      const currentRef = { section, sectionId, isSingleDrop: false };
+      const { parent, subcollection } = getCollectionHierarchyForProduct(
+        currentRef,
+        collection,
+      );
+      const primaryTarget = subcollection || parent;
+
+      const directMatches = products.filter((item) => {
+        if (item._id === currentProductId || item.isSingleDrop) return false;
+        if (primaryTarget && primaryTarget._id) {
+          return isProductDirectlyInCollection(item, primaryTarget, collection);
         }
-        return Boolean(section) && !item.isSingleDrop && section === item.section;
+        return Boolean(section) && section === item.section;
       });
-      setRelated(productsCopy.slice(0, 5));
+
+      if (directMatches.length >= 5 || !subcollection || !parent?._id) {
+        setRelated(directMatches.slice(0, 5));
+        return;
+      }
+
+      const seenIds = new Set(directMatches.map((p) => String(p._id)));
+      const familyMatches = products.filter((item) => {
+        if (
+          item._id === currentProductId ||
+          item.isSingleDrop ||
+          seenIds.has(String(item._id))
+        ) {
+          return false;
+        }
+        return isProductInCollectionOrSub(item, parent, collection);
+      });
+
+      setRelated([...directMatches, ...familyMatches].slice(0, 5));
     } else {
       setRelated([]);
     }
-  }, [products, section, currentProductId, isSingleDrop]);
+  }, [products, collection, section, sectionId, currentProductId, isSingleDrop]);
 
   if (related.length === 0) {
     return null;

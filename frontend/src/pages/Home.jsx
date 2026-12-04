@@ -39,7 +39,7 @@ const Home = () => {
       </div>
 
       <NewProducts />
-      <HairSection />
+      {/* <HairSection /> */}
 
       <Policy />
 

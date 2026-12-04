@@ -21,6 +21,11 @@ import { productReviews } from "../../data/productReview";
 import ProductReview from "../components/ProductReview";
 import ProductImageLightbox from "../components/ProductImageLightbox";
 import AddedToCartModal from "../components/AddedToCartModal";
+import {
+  getCollectionHierarchyForProduct,
+  getCollectionUrl,
+  isHairCollection,
+} from "../utils/collectionHelpers";
 
 const MEASUREMENT_FIELDS = [
   { name: "waist", label: "Waist (in)", placeholder: "e.g. 28" },
@@ -41,6 +46,7 @@ const Product = () => {
   const {
     products,
     productsLoading,
+    collection,
     currency,
     addToCart,
     wishlist,
@@ -228,7 +234,15 @@ const Product = () => {
     setMeasurements({ ...measurements, [e.target.name]: e.target.value });
   };
 
-  const requiresMeasurements = productData && productData.section !== "Still Her";
+  const collectionHierarchy = useMemo(
+    () => getCollectionHierarchyForProduct(productData, collection),
+    [productData, collection],
+  );
+  const isHairProduct = useMemo(
+    () => isHairCollection(productData, collection),
+    [productData, collection],
+  );
+  const requiresMeasurements = productData && !isHairProduct;
   const availableSizes = useMemo(
     () =>
       productData?.sizes
@@ -452,13 +466,34 @@ const Product = () => {
               </>
             ) : (
               <>
-                <span aria-hidden="true">/</span>
-                <Link
-                  to={`/collection/${encodeURIComponent(productData.section.toLowerCase())}`}
-                  className="hover:text-[#691110] transition-colors"
-                >
-                  {productData.section}
-                </Link>
+                {collectionHierarchy.parent && (
+                  <>
+                    <span aria-hidden="true">/</span>
+                    <Link
+                      to={getCollectionUrl(
+                        collectionHierarchy.parent,
+                        collection,
+                      )}
+                      className="hover:text-[#691110] transition-colors"
+                    >
+                      {collectionHierarchy.parent.name}
+                    </Link>
+                  </>
+                )}
+                {collectionHierarchy.subcollection && (
+                  <>
+                    <span aria-hidden="true">/</span>
+                    <Link
+                      to={getCollectionUrl(
+                        collectionHierarchy.subcollection,
+                        collection,
+                      )}
+                      className="hover:text-[#691110] transition-colors"
+                    >
+                      {collectionHierarchy.subcollection.name}
+                    </Link>
+                  </>
+                )}
               </>
             )}
             <span aria-hidden="true">/</span>
@@ -1209,7 +1244,7 @@ const Product = () => {
                     <p className="font-medium">
                       {productData.preorder && !productData.soldOut
                         ? "Preorder: ships once item becomes available"
-                        : productData.section !== "Still Her"
+                        : !isHairProduct
                           ? "7-10 working days production time"
                           : "Delivery in 3-5 working days"}
                     </p>
@@ -1281,6 +1316,7 @@ const Product = () => {
         <div className="max-w-6xl mx-auto px-4 mt-12 pb-32 md:pb-0">
           <RelatedProducts
             section={productData.section}
+            sectionId={productData.sectionId}
             isSingleDrop={Boolean(productData.isSingleDrop || !productData.section)}
             currentProductId={productData._id}
           />

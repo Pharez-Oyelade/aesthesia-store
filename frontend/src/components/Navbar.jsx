@@ -1,4 +1,4 @@
-import React, { useContext, useEffect, useRef, useState } from "react";
+import React, { useContext, useEffect, useMemo, useRef, useState } from "react";
 import { MdOutlineShoppingCart } from "react-icons/md";
 import { MdOutlineSearch } from "react-icons/md";
 import { CgProfile } from "react-icons/cg";
@@ -9,6 +9,10 @@ import { NavLink, Link, useLocation, useNavigate } from "react-router-dom";
 import { assets } from "../assets/assets";
 import { shopContext } from "../context/ShopContext";
 import LogoutButton from "./LogoutButton";
+import {
+  buildCollectionTree,
+  getCollectionUrl,
+} from "../utils/collectionHelpers";
 
 const Navbar = () => {
   const [isVisible, setIsVisible] = useState(false);
@@ -38,6 +42,11 @@ const Navbar = () => {
     setCurrencyCode,
     supportedCurrencies,
   } = useContext(shopContext);
+
+  const { topLevel: topLevelCollections, childrenByParentId } = useMemo(
+    () => buildCollectionTree(collection),
+    [collection],
+  );
 
   const logout = () => {
     navigate("/login");
@@ -289,7 +298,7 @@ const Navbar = () => {
                 <span>COLLECTION</span>
               </NavLink>
 
-              {/* Mobile: show subsections under COLLECTION */}
+              {/* Mobile: show Single Drops and collections/subcollections under COLLECTION */}
               <div className="pl-4 pt-2 pb-2 flex flex-col gap-2 border-l border-gray-100">
                 <Link
                   to="/single-drops"
@@ -298,28 +307,37 @@ const Navbar = () => {
                 >
                   Single Drops
                 </Link>
-                {collection &&
-                  collection.length > 0 &&
-                  collection
-                    .map((col, idx) => {
-                      const name =
-                        typeof col === "string" ? col : col?.name || "";
-                      if (!name) return null;
-                      const key = col?._id || col?.id || `${name}-${idx}`;
-                      return (
+                {topLevelCollections.length > 0 &&
+                  [...topLevelCollections].reverse().map((col, idx) => {
+                    const subcols =
+                      childrenByParentId.get(String(col._id)) || [];
+                    const key = col?._id || `${col.name}-${idx}`;
+                    return (
+                      <div key={key} className="flex flex-col">
                         <Link
-                          key={key}
-                          to={`/collection/${encodeURIComponent(
-                            name.toLowerCase()
-                          )}`}
+                          to={getCollectionUrl(col, collection)}
                           onClick={() => setIsVisible(false)}
-                          className="text-sm text-gray-700 py-1 pl-1 hover:underline"
+                          className="text-sm font-medium text-gray-800 py-1 pl-1 hover:underline"
                         >
-                          {name}
+                          {col.name}
                         </Link>
-                      );
-                    })
-                    .reverse()}
+                        {subcols.length > 0 && (
+                          <div className="pl-4 ml-1 border-l border-gray-200 flex flex-col gap-1 pb-1">
+                            {subcols.map((sub) => (
+                              <Link
+                                key={sub._id}
+                                to={getCollectionUrl(sub, collection)}
+                                onClick={() => setIsVisible(false)}
+                                className="text-xs text-gray-600 py-0.5 hover:text-black hover:underline"
+                              >
+                                {sub.name}
+                              </Link>
+                            ))}
+                          </div>
+                        )}
+                      </div>
+                    );
+                  })}
               </div>
             </div>
             <NavLink
@@ -350,35 +368,50 @@ const Navbar = () => {
         <div
           onMouseEnter={() => setCollectionDropdown(true)}
           onMouseLeave={() => setCollectionDropdown(false)}
-          className="absolute top-full left-0 w-full bg-white m-0 p-0 shadow-md flex justify-center gap-10 py-5"
+          className="absolute top-full left-0 w-full bg-white m-0 shadow-md px-6 py-6 border-t border-gray-100"
         >
-          <div className="flex flex-col items-start gap-2">
-            <Link
-              to="/single-drops"
-              onClick={() => setCollectionDropdown(false)}
-              className="font-semibold text-red-800 hover:underline"
-            >
-              Single Drops
-            </Link>
-          </div>
-          {collection
-            .map((col) => (
-              <div
-                key={col._id || col.id}
-                className="flex flex-col items-start gap-2"
+          <div className="max-w-6xl mx-auto flex flex-wrap justify-center gap-x-10 gap-y-5">
+            <div className="flex flex-col items-start gap-2">
+              <Link
+                to="/single-drops"
+                onClick={() => setCollectionDropdown(false)}
+                className="font-semibold text-red-800 hover:underline"
               >
-                {col.name && (
+                Single Drops
+              </Link>
+            </div>
+            {[...topLevelCollections].reverse().map((col) => {
+              const subcols = childrenByParentId.get(String(col._id)) || [];
+              return (
+                <div
+                  key={col._id || col.name}
+                  className="flex flex-col items-start gap-1.5"
+                >
                   <Link
-                    to={`/collection/${col.name.toLowerCase()}`}
+                    to={getCollectionUrl(col, collection)}
                     onClick={() => setCollectionDropdown(false)}
-                    className="font-semibold hover:underline"
+                    className="font-semibold text-gray-900 hover:underline"
                   >
                     {col.name}
                   </Link>
-                )}
-              </div>
-            ))
-            .reverse()}
+                  {subcols.length > 0 && (
+                    <div className="flex flex-col items-start gap-1 pl-2 border-l border-gray-200 mt-0.5">
+                      {subcols.map((sub) => (
+                        <Link
+                          key={sub._id}
+                          to={getCollectionUrl(sub, collection)}
+                          onClick={() => setCollectionDropdown(false)}
+                          className="text-xs sm:text-sm font-normal text-gray-600 hover:text-black hover:underline"
+                        >
+                          {sub.name}
+                        </Link>
+                      ))}
+                    </div>
+                  )}
+                </div>
+              );
+            })}
+          </div>
         </div>
       )}
     </div>
