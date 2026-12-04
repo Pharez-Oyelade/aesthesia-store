@@ -7,12 +7,10 @@ import {
   deriveMeasurementFieldName,
   sanitizeMeasurementKey,
 } from "../utils/measurementHelpers.js";
-
-const MAX_PRODUCT_IMAGES = 6;
-const PRODUCT_IMAGE_FIELDS = Array.from(
-  { length: MAX_PRODUCT_IMAGES },
-  (_, index) => `image${index + 1}`
-);
+import {
+  MAX_PRODUCT_IMAGES,
+  PRODUCT_IMAGE_FIELDS,
+} from "../utils/productImageConfig.js";
 
 const parseArrayField = (value) => {
   if (!value) return [];

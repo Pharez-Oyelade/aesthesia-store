@@ -20,9 +20,10 @@ import {
 import { resolveSectionDisplay } from "../utils/sectionUtils";
 import { getOptimizedUrl } from "../utils/cloudinaryHelper";
 import { assets } from "../assets/assets";
-
-const MAX_PRODUCT_IMAGES = parseInt(import.meta.env.VITE_MAX_PRODUCT_IMAGES);
-const createEmptyProductImages = () => Array(MAX_PRODUCT_IMAGES).fill(false);
+import {
+  MAX_PRODUCT_IMAGES,
+  createEmptyProductImages,
+} from "../utils/productImageUtils";
 
 const List = ({ token }) => {
   const [list, setList] = useState([]);
@@ -471,7 +472,7 @@ const List = ({ token }) => {
                 <p className="mb-2 font-semibold text-gray-700">
                   Product Images
                 </p>
-                <div className="grid grid-cols-3 gap-3">
+                <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
                   {Array.from({ length: MAX_PRODUCT_IMAGES }, (_, index) => (
                     <label key={index} htmlFor={`edit-image${index + 1}`}>
                       <img

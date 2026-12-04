@@ -8,6 +8,7 @@ import {
 } from "../controllers/productController.js";
 import upload from "../middleware/multer.js";
 import adminAuth from "../middleware/adminAuth.js";
+import { PRODUCT_UPLOAD_FIELDS } from "../utils/productImageConfig.js";
 
 const productRouter = express.Router();
 
@@ -18,14 +19,7 @@ productRouter.get("/list", listProducts);
 productRouter.post(
   "/add",
   adminAuth,
-  upload.fields([
-    { name: "image1", maxCount: 1 },
-    { name: "image2", maxCount: 1 },
-    { name: "image3", maxCount: 1 },
-    { name: "image4", maxCount: 1 },
-    { name: "image5", maxCount: 1 },
-    { name: "image6", maxCount: 1 },
-  ]),
+  upload.fields(PRODUCT_UPLOAD_FIELDS),
   addProduct
 );
 
@@ -33,14 +27,7 @@ productRouter.post(
 productRouter.post(
   "/update",
   adminAuth,
-  upload.fields([
-    { name: "image1", maxCount: 1 },
-    { name: "image2", maxCount: 1 },
-    { name: "image3", maxCount: 1 },
-    { name: "image4", maxCount: 1 },
-    { name: "image5", maxCount: 1 },
-    { name: "image6", maxCount: 1 },
-  ]),
+  upload.fields(PRODUCT_UPLOAD_FIELDS),
   updateProduct
 );
 // ends

@@ -14,9 +14,7 @@ import {
   serializeMeasurementFieldsForApi,
   validateMeasurementFieldsClient,
 } from "../utils/measurementUtils";
-
-const createEmptyProductImages = () =>
-  Array(parseInt(import.meta.env.VITE_MAX_PRODUCT_IMAGES)).fill(false);
+import { createEmptyProductImages } from "../utils/productImageUtils";
 
 const Add = ({ token }) => {
   const [images, setImages] = useState(createEmptyProductImages);
@@ -208,7 +206,7 @@ const Add = ({ token }) => {
     >
       <div>
         <p className="mb-2 font-semibold text-gray-700">Upload Image</p>
-        <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
+        <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
           {images.map((image, index) => (
             <label key={index} htmlFor={`image${index + 1}`}>
               <img
