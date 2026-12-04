@@ -33,14 +33,10 @@ import {
   resolveProductOptionPricing,
   SET_PIECE_KEY,
 } from "../utils/setPieceHelpers";
-
-const MEASUREMENT_FIELDS = [
-  { name: "waist", label: "Waist (in)", placeholder: "e.g. 28" },
-  { name: "length", label: "Length (in)", placeholder: "e.g. 42" },
-  { name: "hips", label: "Hips (in)", placeholder: "e.g. 38" },
-  { name: "bust", label: "Bust (in)", placeholder: "e.g. 34" },
-  { name: "sleeveLength", label: "Sleeve Length (in)", placeholder: "e.g. 23" },
-];
+import {
+  ADDITIONAL_NOTES_KEY,
+  resolveProductMeasurementFields,
+} from "../utils/measurementHelpers";
 
 const HEIGHT_FIT_GUIDE = [
   { label: "Petite", range: "5'0\"–5'5\"" },
@@ -75,13 +71,8 @@ const Product = () => {
   const [fitLength, setFitLength] = useState("");
   const [selectedPiece, setSelectedPiece] = useState("");
   const [quantity, setQuantity] = useState(1);
-  const [measurements, setMeasurements] = useState({
-    waist: "",
-    length: "",
-    hips: "",
-    bust: "",
-    sleeveLength: "",
-  });
+  const [measurements, setMeasurements] = useState({});
+  const [additionalNotes, setAdditionalNotes] = useState("");
   const [showMeasurements, setShowMeasurements] = useState(false);
   const trackedProductId = useRef(null);
   const [displayedReviews, setDisplayedReviews] = useState([]);
@@ -204,15 +195,10 @@ const Product = () => {
       setSelectedPiece("");
       setQuantity(1);
       setNote("");
+      setAdditionalNotes("");
       setActiveTab("description");
       setShowMeasurements(false);
-      setMeasurements({
-        waist: "",
-        length: "",
-        hips: "",
-        bust: "",
-        sleeveLength: "",
-      });
+      setMeasurements({});
       setFormError("");
       setMissingFieldKey("");
     } else if (!productsLoading) {
@@ -252,7 +238,16 @@ const Product = () => {
     () => isHairCollection(productData, collection),
     [productData, collection],
   );
-  const requiresMeasurements = productData && !isHairProduct;
+  const measurementFields = useMemo(
+    () =>
+      resolveProductMeasurementFields(productData, {
+        isHair: isHairProduct,
+      }),
+    [productData, isHairProduct],
+  );
+  const requiresMeasurements = Boolean(
+    productData && measurementFields.length > 0,
+  );
   const availableSizes = useMemo(
     () =>
       productData?.sizes
@@ -346,8 +341,8 @@ const Product = () => {
     return Math.round((sum / displayedReviews.length) * 10) / 10;
   }, [displayedReviews]);
 
-  const enteredMeasurementCount = Object.values(measurements).filter(
-    (v) => String(v).trim() !== "",
+  const enteredMeasurementCount = measurementFields.filter(
+    (field) => String(measurements[field.name] || "").trim() !== "",
   ).length;
 
   const baseUnitPrice = selectedPricing.unitPrice;
@@ -385,10 +380,22 @@ const Product = () => {
     setFormError("");
     setMissingFieldKey("");
 
+    const filledMeasurements = {};
+    for (const field of measurementFields) {
+      const val = String(measurements[field.name] || "").trim();
+      if (val) {
+        filledMeasurements[field.name] = val;
+      }
+    }
+
+    const trimmedAdditionalNotes = additionalNotes.trim();
     const cartMeasurements = {
-      ...measurements,
-      fitLength,
+      ...filledMeasurements,
+      ...(fitLength ? { fitLength } : {}),
       ...(hasPieceOptions ? { [SET_PIECE_KEY]: selectedPiece } : {}),
+      ...(trimmedAdditionalNotes
+        ? { [ADDITIONAL_NOTES_KEY]: trimmedAdditionalNotes }
+        : {}),
     };
 
     addToCart(
@@ -416,6 +423,7 @@ const Product = () => {
       size,
       color,
       note: isCustom ? note.trim() : "",
+      additionalNotes: trimmedAdditionalNotes,
       fitLength,
       quantity,
       lineTotal: lineTotalPrice,
@@ -1172,7 +1180,7 @@ const Product = () => {
                           </div>
 
                           <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
-                            {MEASUREMENT_FIELDS.map((field) => (
+                            {measurementFields.map((field) => (
                               <div key={field.name}>
                                 <label
                                   htmlFor={`measurement-${field.name}`}
@@ -1182,17 +1190,14 @@ const Product = () => {
                                 </label>
                                 <input
                                   id={`measurement-${field.name}`}
-                                  type="number"
-                                  step="any"
+                                  type="text"
                                   inputMode="decimal"
                                   name={field.name}
                                   disabled={productData.soldOut}
-                                  value={measurements[field.name]}
+                                  value={measurements[field.name] || ""}
                                   onChange={handleMeasurementChange}
-                                  onWheel={(e) => e.currentTarget.blur()}
-                                  placeholder={field.placeholder}
+                                  placeholder={field.placeholder || "Enter value"}
                                   className="w-full border border-gray-300 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-red-200 focus:border-[#691110] disabled:opacity-50"
-                                  min={0}
                                 />
                               </div>
                             ))}
@@ -1201,6 +1206,26 @@ const Product = () => {
                       )}
                     </div>
                   )}
+
+                  {/* Additional Notes */}
+                  <div>
+                    <label
+                      htmlFor="additional-notes"
+                      className="block font-medium text-gray-900 mb-1.5"
+                    >
+                      Additional Notes (Optional)
+                    </label>
+                    <textarea
+                      id="additional-notes"
+                      name="additionalNotes"
+                      rows={3}
+                      disabled={productData.soldOut}
+                      value={additionalNotes}
+                      onChange={(e) => setAdditionalNotes(e.target.value)}
+                      placeholder="Add any extra sizing details, styling requests, or special instructions..."
+                      className="w-full border border-gray-300 rounded-xl px-3.5 py-2.5 text-sm text-gray-800 focus:outline-none focus:ring-2 focus:ring-red-200 focus:border-[#691110] disabled:opacity-50 disabled:cursor-not-allowed resize-y"
+                    />
+                  </div>
 
                   {/* Quantity Controls */}
                   <div className="flex items-center gap-4">

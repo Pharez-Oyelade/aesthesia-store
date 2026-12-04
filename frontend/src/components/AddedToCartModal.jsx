@@ -133,6 +133,11 @@ const AddedToCartModal = ({
                     </p>
                   )}
                   {summary.fitLength && <p>Length: {summary.fitLength}</p>}
+                  {summary.additionalNotes && (
+                    <p className="line-clamp-2">
+                      Notes: {summary.additionalNotes}
+                    </p>
+                  )}
                   <p>Qty: {summary.quantity}</p>
                 </div>
                 <p className="font-bold text-[#691110] mt-1.5">

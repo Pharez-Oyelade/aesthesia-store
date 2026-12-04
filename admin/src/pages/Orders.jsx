@@ -16,9 +16,24 @@ function formatDate(date) {
 
 const CUSTOM_COLOR_NOTE_KEY = "customColorNote";
 const SET_PIECE_KEY = "setPiece";
+const ADDITIONAL_NOTES_KEY = "additionalNotes";
+
+const KNOWN_MEASUREMENT_LABELS = {
+  waist: "Waist",
+  length: "Length",
+  hips: "Hips",
+  bust: "Bust",
+  sleeveLength: "Sleeve Length",
+  fitLength: "Fit Length",
+};
 
 const getCustomColorNote = (item) =>
   item.customColorNote || item.note || item.measurements?.[CUSTOM_COLOR_NOTE_KEY] || "";
+
+const getAdditionalNotes = (item) =>
+  String(
+    item.additionalNotes || item.measurements?.[ADDITIONAL_NOTES_KEY] || "",
+  ).trim();
 
 const getOrderItemSetPiece = (item) =>
   String(item.setPiece || item.measurements?.[SET_PIECE_KEY] || "").trim();
@@ -30,9 +45,10 @@ const formatMeasurements = (measurements = {}) =>
         key !== CUSTOM_COLOR_NOTE_KEY &&
         key !== "note" &&
         key !== SET_PIECE_KEY &&
+        key !== ADDITIONAL_NOTES_KEY &&
         value,
     )
-    .map(([k, v]) => `${k}: ${v}`)
+    .map(([k, v]) => `${KNOWN_MEASUREMENT_LABELS[k] || k}: ${v}`)
     .join(", ");
 
 const Orders = ({ token }) => {
@@ -149,6 +165,12 @@ const Orders = ({ token }) => {
                       {formatMeasurements(item.measurements) && (
                         <p className="text-xs text-gray-500 mt-0.5">
                           Measurements: {formatMeasurements(item.measurements)}
+                        </p>
+                      )}
+                      {getAdditionalNotes(item) && (
+                        <p className="text-xs text-gray-700 bg-gray-100 rounded px-2 py-1 mt-1 whitespace-pre-wrap">
+                          <span className="font-semibold">Additional notes:</span>{" "}
+                          {getAdditionalNotes(item)}
                         </p>
                       )}
                     </div>

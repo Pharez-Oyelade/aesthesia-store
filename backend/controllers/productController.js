@@ -3,6 +3,10 @@ import { v2 as cloudinary } from "cloudinary";
 import productModel from "../models/productModel.js";
 import { resolveSectionReference } from "../utils/sectionHelpers.js";
 import { FULL_SET_LABEL } from "../utils/setPieceHelpers.js";
+import {
+  deriveMeasurementFieldName,
+  sanitizeMeasurementKey,
+} from "../utils/measurementHelpers.js";
 
 const MAX_PRODUCT_IMAGES = 6;
 const PRODUCT_IMAGE_FIELDS = Array.from(
@@ -113,6 +117,84 @@ const parseAndValidateSetPieces = (rawValue, isEnabled) => {
   return { valid: true, pieces: normalized };
 };
 
+const parseAndValidateMeasurementFields = (rawValue, isEnabled) => {
+  let list = [];
+  if (rawValue) {
+    try {
+      list = Array.isArray(rawValue) ? rawValue : JSON.parse(rawValue);
+    } catch {
+      return {
+        valid: false,
+        message: "Invalid measurement fields format",
+        fields: [],
+      };
+    }
+  }
+
+  if (!Array.isArray(list)) {
+    return {
+      valid: false,
+      message: "Measurement fields must be a list",
+      fields: [],
+    };
+  }
+
+  const normalized = [];
+  const seenLabels = new Set();
+  const seenNames = new Set();
+
+  for (const entry of list) {
+    const label = String(entry?.label || "").trim();
+    const placeholder = String(entry?.placeholder || "").trim();
+
+    if (!isEnabled && !label) {
+      continue;
+    }
+
+    if (!label) {
+      return {
+        valid: false,
+        message: "Each custom measurement field must have a label",
+        fields: [],
+      };
+    }
+
+    const lowerLabel = label.toLowerCase();
+    if (seenLabels.has(lowerLabel)) {
+      return {
+        valid: false,
+        message: `Duplicate measurement field label: "${label}"`,
+        fields: [],
+      };
+    }
+    seenLabels.add(lowerLabel);
+
+    const requestedName = sanitizeMeasurementKey(entry?.name || "");
+    const fieldName =
+      requestedName && !seenNames.has(requestedName.toLowerCase())
+        ? deriveMeasurementFieldName(requestedName, seenNames)
+        : deriveMeasurementFieldName(label, seenNames);
+    seenNames.add(fieldName.toLowerCase());
+
+    normalized.push({
+      name: fieldName,
+      label,
+      placeholder,
+    });
+  }
+
+  if (isEnabled === true && normalized.length === 0) {
+    return {
+      valid: false,
+      message:
+        "Please add at least one measurement field or disable custom measurements for this product",
+      fields: [],
+    };
+  }
+
+  return { valid: true, fields: normalized };
+};
+
 const uploadProductImage = async (file) => {
   const result = await cloudinary.uploader.upload(file.path, {
     resource_type: "image",
@@ -153,11 +235,31 @@ const addProduct = async (req, res) => {
       preorder,
       weight,
       fitLength,
+      customMeasurementsEnabled,
+      measurementFields,
       sellPiecesSeparately,
       setPieces,
     } = req.body;
 
     const singleDrop = parseBooleanField(isSingleDrop);
+    const measurementsEnabledFlag =
+      typeof customMeasurementsEnabled !== "undefined" &&
+      customMeasurementsEnabled !== "" &&
+      customMeasurementsEnabled !== "null"
+        ? parseBooleanField(customMeasurementsEnabled)
+        : null;
+    const parsedMeasurementFields = parseAndValidateMeasurementFields(
+      measurementFields,
+      measurementsEnabledFlag,
+    );
+
+    if (!parsedMeasurementFields.valid) {
+      return res.json({
+        success: false,
+        message: parsedMeasurementFields.message,
+      });
+    }
+
     const allowSeparatePieces = parseBooleanField(sellPiecesSeparately);
     const parsedSetPieces = parseAndValidateSetPieces(
       setPieces,
@@ -232,6 +334,8 @@ const addProduct = async (req, res) => {
       image: imagesData,
       weight: Number(weight) || 0,
       fitLength: parseArrayField(fitLength),
+      customMeasurementsEnabled: measurementsEnabledFlag,
+      measurementFields: parsedMeasurementFields.fields,
       sellPiecesSeparately: allowSeparatePieces,
       setPieces: parsedSetPieces.pieces,
       date: Date.now(),
@@ -271,6 +375,8 @@ const updateProduct = async (req, res) => {
       soldOut,
       weight,
       fitLength,
+      customMeasurementsEnabled,
+      measurementFields,
       sellPiecesSeparately,
       setPieces,
     } = req.body;
@@ -285,6 +391,29 @@ const updateProduct = async (req, res) => {
       typeof isSingleDrop !== "undefined"
         ? parseBooleanField(isSingleDrop)
         : Boolean(product.isSingleDrop);
+
+    const nextCustomMeasurementsEnabled =
+      typeof customMeasurementsEnabled !== "undefined" &&
+      customMeasurementsEnabled !== "" &&
+      customMeasurementsEnabled !== "null"
+        ? parseBooleanField(customMeasurementsEnabled)
+        : product.customMeasurementsEnabled ?? null;
+
+    const candidateMeasurementFields =
+      typeof measurementFields !== "undefined"
+        ? measurementFields
+        : product.measurementFields;
+    const parsedMeasurementFields = parseAndValidateMeasurementFields(
+      candidateMeasurementFields,
+      nextCustomMeasurementsEnabled,
+    );
+
+    if (!parsedMeasurementFields.valid) {
+      return res.json({
+        success: false,
+        message: parsedMeasurementFields.message,
+      });
+    }
 
     const nextSellPiecesSeparately =
       typeof sellPiecesSeparately !== "undefined"
@@ -365,6 +494,13 @@ const updateProduct = async (req, res) => {
       ...(typeof salePrice !== "undefined" && { salePrice: Number(salePrice) }),
       ...(typeof weight !== "undefined" && { weight: Number(weight) }),
       ...(fitLength && { fitLength: parseArrayField(fitLength) }),
+      ...(typeof customMeasurementsEnabled !== "undefined" && {
+        customMeasurementsEnabled: nextCustomMeasurementsEnabled,
+      }),
+      ...((typeof measurementFields !== "undefined" ||
+        typeof customMeasurementsEnabled !== "undefined") && {
+        measurementFields: parsedMeasurementFields.fields,
+      }),
       ...(typeof sellPiecesSeparately !== "undefined" && {
         sellPiecesSeparately: nextSellPiecesSeparately,
       }),

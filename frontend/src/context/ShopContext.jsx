@@ -24,6 +24,7 @@ import {
   resolveProductOptionPricing,
   SET_PIECE_KEY,
 } from "../utils/setPieceHelpers";
+import { ADDITIONAL_NOTES_KEY } from "../utils/measurementHelpers";
 
 export const shopContext = createContext();
 
@@ -1119,6 +1120,7 @@ const ShopContextProvider = (props) => {
     CUSTOM_COLOR_OPTION,
     CUSTOM_COLOR_FEE,
     CUSTOM_COLOR_NOTE_KEY,
+    ADDITIONAL_NOTES_KEY,
     SET_PIECE_KEY,
     FULL_SET_LABEL,
     isCustomColor,

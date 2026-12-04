@@ -7,10 +7,16 @@ import { IoClose } from "react-icons/io5";
 import ArrayInput from "../components/ArrayInput";
 import CollectionSelect from "../components/CollectionSelect";
 import SetPiecesEditor from "../components/SetPiecesEditor";
+import MeasurementFieldsEditor from "../components/MeasurementFieldsEditor";
 import {
   serializeSetPiecesForApi,
   validateSetPiecesClient,
 } from "../utils/setPieceUtils";
+import {
+  createDefaultMeasurementFields,
+  serializeMeasurementFieldsForApi,
+  validateMeasurementFieldsClient,
+} from "../utils/measurementUtils";
 import { resolveSectionDisplay } from "../utils/sectionUtils";
 import { getOptimizedUrl } from "../utils/cloudinaryHelper";
 import { assets } from "../assets/assets";
@@ -42,6 +48,8 @@ const List = ({ token }) => {
     colors: [],
     sellPiecesSeparately: false,
     setPieces: [],
+    customMeasurementsEnabled: true,
+    measurementFields: [],
   });
   const [editImages, setEditImages] = useState(createEmptyProductImages);
   const [search, setSearch] = useState("");
@@ -310,6 +318,19 @@ const List = ({ token }) => {
                                   : "",
                             }))
                           : [],
+                        customMeasurementsEnabled:
+                          item.customMeasurementsEnabled !== false,
+                        measurementFields:
+                          Array.isArray(item.measurementFields) &&
+                          item.measurementFields.length > 0
+                            ? item.measurementFields.map((f) => ({
+                                name: f.name || "",
+                                label: f.label || "",
+                                placeholder: f.placeholder || "",
+                              }))
+                            : item.customMeasurementsEnabled === false
+                              ? []
+                              : createDefaultMeasurementFields(),
                       });
                     }}
                     className="bg-blue-100 text-blue-700 rounded-full px-4 py-1 font-bold hover:bg-blue-200"
@@ -353,6 +374,14 @@ const List = ({ token }) => {
                   toast.error(setPiecesError);
                   return;
                 }
+                const measurementFieldsError = validateMeasurementFieldsClient(
+                  editFields.measurementFields,
+                  editFields.customMeasurementsEnabled,
+                );
+                if (measurementFieldsError) {
+                  toast.error(measurementFieldsError);
+                  return;
+                }
                 setIsSaving(true);
                 try {
                   const formData = new FormData();
@@ -390,6 +419,18 @@ const List = ({ token }) => {
                     "setPieces",
                     JSON.stringify(
                       serializeSetPiecesForApi(editFields.setPieces),
+                    ),
+                  );
+                  formData.append(
+                    "customMeasurementsEnabled",
+                    editFields.customMeasurementsEnabled,
+                  );
+                  formData.append(
+                    "measurementFields",
+                    JSON.stringify(
+                      serializeMeasurementFieldsForApi(
+                        editFields.measurementFields,
+                      ),
                     ),
                   );
 
@@ -620,6 +661,21 @@ const List = ({ token }) => {
                 }
                 showSalePrice={editFields.onSale}
                 idPrefix="edit-set-pieces"
+              />
+
+              <MeasurementFieldsEditor
+                enabled={editFields.customMeasurementsEnabled}
+                onToggle={(checked) =>
+                  setEditFields((f) => ({
+                    ...f,
+                    customMeasurementsEnabled: checked,
+                  }))
+                }
+                fields={editFields.measurementFields}
+                onChange={(nextFields) =>
+                  setEditFields((f) => ({ ...f, measurementFields: nextFields }))
+                }
+                idPrefix="edit-measurement-fields"
               />
 
               <div className="grid grid-cols-2">
