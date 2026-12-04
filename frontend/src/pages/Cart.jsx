@@ -9,6 +9,10 @@ import {
   resolveProductOptionPricing,
   SET_PIECE_KEY,
 } from "../utils/setPieceHelpers";
+import {
+  ADDITIONAL_NOTES_KEY,
+  formatMeasurementLabel,
+} from "../utils/measurementHelpers";
 
 // parse measurements key
 const parseMeasurements = (mKey) => {
@@ -53,6 +57,7 @@ const Cart = () => {
             const {
               [CUSTOM_COLOR_NOTE_KEY]: customColorNote,
               [SET_PIECE_KEY]: setPiece,
+              [ADDITIONAL_NOTES_KEY]: additionalNotes,
               note,
               ...measurements
             } = cartMeasurements;
@@ -61,6 +66,7 @@ const Cart = () => {
               size,
               color: colorKey === "no-color" ? "" : colorKey,
               setPiece: setPiece || "",
+              additionalNotes: additionalNotes || "",
               measurements,
               cartMeasurements,
               customColorNote: customColorNote || note || "",
@@ -150,10 +156,16 @@ const Cart = () => {
                     .filter(([, value]) => value)
                     .map(([key, value]) => (
                       <span key={key} className="bg-gray-100 px-2 py-1 rounded">
-                        {key.charAt(0).toUpperCase() + key.slice(1)}: {value}
+                        {formatMeasurementLabel(key)}: {value}
                       </span>
                     ))}
                 </div>
+                {item.additionalNotes && (
+                  <p className="text-xs text-gray-600 bg-gray-50 border border-gray-200 rounded px-2.5 py-1.5 mt-2 whitespace-pre-wrap">
+                    <span className="font-medium text-gray-800">Notes:</span>{" "}
+                    {item.additionalNotes}
+                  </p>
+                )}
                 <p className="text-md text-gray-500 flex items-center gap-1 mt-2">
                   Price: {formatPrice(itemTotal)}
                 </p>

@@ -12,6 +12,7 @@ import {
   resolveProductOptionPricing,
   SET_PIECE_KEY,
 } from "../utils/setPieceHelpers";
+import { ADDITIONAL_NOTES_KEY } from "../utils/measurementHelpers";
 
 const PAYSTACK_PUBLIC_KEY = import.meta.env.VITE_PAYSTACK_KEY;
 
@@ -211,6 +212,7 @@ const PlaceOrder = () => {
                 const {
                   [CUSTOM_COLOR_NOTE_KEY]: customColorNote,
                   [SET_PIECE_KEY]: setPiece,
+                  [ADDITIONAL_NOTES_KEY]: additionalNotes,
                   note,
                   ...measurements
                 } = cartMeasurements;
@@ -233,6 +235,7 @@ const PlaceOrder = () => {
                   size,
                   color,
                   setPiece: setPiece || "",
+                  additionalNotes: additionalNotes || "",
                   measurements,
                   note: customColorNote || note || "",
                   customColorNote: customColorNote || note || "",

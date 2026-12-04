@@ -4,13 +4,17 @@ import axios from "axios";
 import { toast } from "react-toastify";
 import CollectionSelect from "../components/CollectionSelect";
 import SetPiecesEditor from "../components/SetPiecesEditor";
+import MeasurementFieldsEditor from "../components/MeasurementFieldsEditor";
 import {
   serializeSetPiecesForApi,
   validateSetPiecesClient,
 } from "../utils/setPieceUtils";
-
-const createEmptyProductImages = () =>
-  Array(parseInt(import.meta.env.VITE_MAX_PRODUCT_IMAGES)).fill(false);
+import {
+  createDefaultMeasurementFields,
+  serializeMeasurementFieldsForApi,
+  validateMeasurementFieldsClient,
+} from "../utils/measurementUtils";
+import { createEmptyProductImages } from "../utils/productImageUtils";
 
 const Add = ({ token }) => {
   const [images, setImages] = useState(createEmptyProductImages);
@@ -31,6 +35,11 @@ const Add = ({ token }) => {
   const [weight, setWeight] = useState("");
   const [sellPiecesSeparately, setSellPiecesSeparately] = useState(false);
   const [setPieces, setSetPieces] = useState([]);
+  const [customMeasurementsEnabled, setCustomMeasurementsEnabled] =
+    useState(true);
+  const [measurementFields, setMeasurementFields] = useState(
+    createDefaultMeasurementFields,
+  );
 
   const [loading, setLoading] = useState(false);
 
@@ -83,6 +92,16 @@ const Add = ({ token }) => {
       return;
     }
 
+    const measurementFieldsError = validateMeasurementFieldsClient(
+      measurementFields,
+      customMeasurementsEnabled,
+    );
+    if (measurementFieldsError) {
+      toast.error(measurementFieldsError);
+      setLoading(false);
+      return;
+    }
+
     try {
       const formData = new FormData();
 
@@ -107,6 +126,15 @@ const Add = ({ token }) => {
         "setPieces",
         JSON.stringify(
           sellPiecesSeparately ? serializeSetPiecesForApi(setPieces) : [],
+        ),
+      );
+      formData.append("customMeasurementsEnabled", customMeasurementsEnabled);
+      formData.append(
+        "measurementFields",
+        JSON.stringify(
+          customMeasurementsEnabled
+            ? serializeMeasurementFieldsForApi(measurementFields)
+            : [],
         ),
       );
 
@@ -145,6 +173,8 @@ const Add = ({ token }) => {
         setWeight("");
         setSellPiecesSeparately(false);
         setSetPieces([]);
+        setCustomMeasurementsEnabled(true);
+        setMeasurementFields(createDefaultMeasurementFields());
         setImages(createEmptyProductImages());
         setLoading(false);
       } else {
@@ -176,7 +206,7 @@ const Add = ({ token }) => {
     >
       <div>
         <p className="mb-2 font-semibold text-gray-700">Upload Image</p>
-        <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
+        <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
           {images.map((image, index) => (
             <label key={index} htmlFor={`image${index + 1}`}>
               <img
@@ -424,6 +454,13 @@ const Add = ({ token }) => {
         pieces={setPieces}
         onChange={setSetPieces}
         idPrefix="add-set-pieces"
+      />
+      <MeasurementFieldsEditor
+        enabled={customMeasurementsEnabled}
+        onToggle={setCustomMeasurementsEnabled}
+        fields={measurementFields}
+        onChange={setMeasurementFields}
+        idPrefix="add-measurement-fields"
       />
       <div className="flex items-center gap-3 mt-2">
         <input

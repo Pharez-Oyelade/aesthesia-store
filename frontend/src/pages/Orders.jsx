@@ -2,6 +2,11 @@ import React, { useEffect, useState, useContext } from "react";
 import { useNavigate } from "react-router-dom";
 import { shopContext } from "../context/ShopContext";
 import axios from "axios";
+import {
+  extractDisplayMeasurements,
+  getOrderItemAdditionalNotes,
+  getOrderItemCustomColorNote,
+} from "../utils/measurementHelpers";
 
 const statusColors = {
   pending: "bg-yellow-100 text-yellow-800",
@@ -19,25 +24,14 @@ function formatDate(date) {
   return `${day}/${month}/${year}`;
 }
 
-const CUSTOM_COLOR_NOTE_KEY = "customColorNote";
 const SET_PIECE_KEY = "setPiece";
-
-const getCustomColorNote = (item) =>
-  item.customColorNote || item.note || item.measurements?.[CUSTOM_COLOR_NOTE_KEY] || "";
 
 const getOrderItemSetPiece = (item) =>
   String(item.setPiece || item.measurements?.[SET_PIECE_KEY] || "").trim();
 
 const formatMeasurements = (measurements = {}) =>
-  Object.entries(measurements)
-    .filter(
-      ([key, value]) =>
-        key !== CUSTOM_COLOR_NOTE_KEY &&
-        key !== "note" &&
-        key !== SET_PIECE_KEY &&
-        value,
-    )
-    .map(([k, v]) => `${k}: ${v}`)
+  extractDisplayMeasurements(measurements)
+    .map(({ label, value }) => `${label}: ${value}`)
     .join(", ");
 
 const Orders = () => {
@@ -203,14 +197,20 @@ const Orders = () => {
                     Color: {item.color}
                   </div>
                 )}
-                {getCustomColorNote(item) && (
+                {getOrderItemCustomColorNote(item) && (
                   <div className="text-xs text-red-700 mb-2">
-                    Custom color note: {getCustomColorNote(item)}
+                    Custom color note: {getOrderItemCustomColorNote(item)}
                   </div>
                 )}
                 {formatMeasurements(item.measurements) && (
                   <div className="text-xs text-gray-400 mb-2">
                     Measurements: {formatMeasurements(item.measurements)}
+                  </div>
+                )}
+                {getOrderItemAdditionalNotes(item) && (
+                  <div className="text-xs text-gray-600 bg-gray-50 border border-gray-200 rounded px-2.5 py-1.5 mb-2 whitespace-pre-wrap">
+                    <span className="font-medium text-gray-800">Notes:</span>{" "}
+                    {getOrderItemAdditionalNotes(item)}
                   </div>
                 )}
                 <div className="flex items-center gap-2 sm:gap-4 mt-2">

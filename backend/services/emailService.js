@@ -1,8 +1,10 @@
 import { Resend } from "resend";
+import { getOrderItemSetPiece } from "../utils/setPieceHelpers.js";
 import {
-  getOrderItemSetPiece,
-  SET_PIECE_KEY,
-} from "../utils/setPieceHelpers.js";
+  extractDisplayMeasurements,
+  getOrderItemAdditionalNotes,
+  getOrderItemCustomColorNote,
+} from "../utils/measurementHelpers.js";
 
 function isEmailNotificationsEnabled() {
   return process.env.EMAIL_NOTIFICATIONS_ENABLED === "true";
@@ -196,32 +198,28 @@ function formatOrderItemDetailsHtml(item) {
     );
   }
 
-  const customNote =
-    item.customColorNote ||
-    item.note ||
-    item.measurements?.customColorNote ||
-    "";
+  const customNote = getOrderItemCustomColorNote(item);
   if (customNote) {
     details.push(
       `<div style="font-size: 12px; color: #991b1b; margin-top: 2px;">Custom color note: ${escapeHtml(customNote)}</div>`,
     );
   }
 
-  const bodyMeasurements = Object.entries(item.measurements || {})
-    .filter(
-      ([key, value]) =>
-        key !== "customColorNote" &&
-        key !== "note" &&
-        key !== "fitLength" &&
-        key !== SET_PIECE_KEY &&
-        value,
-    )
-    .map(([k, v]) => `${escapeHtml(k)}: ${escapeHtml(v)}`)
+  const bodyMeasurements = extractDisplayMeasurements(item.measurements)
+    .filter(({ key }) => key !== "fitLength")
+    .map(({ label, value }) => `${escapeHtml(label)}: ${escapeHtml(value)}`)
     .join(", ");
 
   if (bodyMeasurements) {
     details.push(
       `<div style="font-size: 12px; color: #6b7280; margin-top: 2px;">Measurements: ${bodyMeasurements}</div>`,
+    );
+  }
+
+  const additionalNotes = getOrderItemAdditionalNotes(item);
+  if (additionalNotes) {
+    details.push(
+      `<div style="font-size: 12px; color: #374151; margin-top: 4px; background: #f3f4f6; padding: 4px 8px; border-radius: 4px;"><strong>Additional notes:</strong> ${escapeHtml(additionalNotes)}</div>`,
     );
   }
 

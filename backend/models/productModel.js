@@ -97,6 +97,20 @@ const productSchema = new mongoose.Schema({
     required: false,
     default: [],
   },
+  customMeasurementsEnabled: {
+    type: Boolean,
+    default: null,
+  },
+  measurementFields: {
+    type: [
+      {
+        name: { type: String, required: true, trim: true },
+        label: { type: String, required: true, trim: true },
+        placeholder: { type: String, default: "", trim: true },
+      },
+    ],
+    default: [],
+  },
   sellPiecesSeparately: {
     type: Boolean,
     default: false,
