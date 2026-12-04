@@ -95,7 +95,7 @@ const ProductItem = memo(
               setIsHovered(false);
               setShowImage(image[0]?.url);
             }}
-            src={getOptimizedUrl(showImage, 300)}
+            src={getOptimizedUrl(showImage, 400)}
             alt=""
             width="320"
             height="500"
