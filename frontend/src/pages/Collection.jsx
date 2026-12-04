@@ -8,9 +8,9 @@ import ProductItem from "../components/ProductItem";
 import SortSelect from "../components/SortSelect";
 import {
   buildCollectionTree,
-  getCollectionHierarchyForProduct,
   isProductInCollectionOrSub,
 } from "../utils/collectionHelpers";
+import { scoreProductMatch } from "../utils/searchHelpers";
 
 const PRODUCTS_PER_PAGE = 20;
 const SINGLE_DROP_FILTER = "__SINGLE_DROP__";
@@ -97,17 +97,9 @@ const Collection = () => {
   useEffect(() => {
     let filtered = products.slice().reverse();
     if (showSearch && search) {
-      const q = search.toLowerCase();
-      filtered = filtered.filter((item) => {
-        const nameMatch = (item.name || "").toLowerCase().includes(q);
-        const sectionMatch = (item.section || "").toLowerCase().includes(q);
-        const { parent } = getCollectionHierarchyForProduct(item, collection);
-        const parentMatch = (parent?.name || "").toLowerCase().includes(q);
-        const singleDropMatch =
-          (item.isSingleDrop || !item.section) &&
-          ("single drop".includes(q) || "single-drop".includes(q));
-        return nameMatch || sectionMatch || parentMatch || singleDropMatch;
-      });
+      filtered = filtered.filter(
+        (item) => scoreProductMatch(item, search, collection) > 0,
+      );
     }
     if (sectionFilter.length > 0) {
       filtered = filtered.filter((item) => {

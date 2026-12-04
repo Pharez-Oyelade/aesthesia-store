@@ -67,7 +67,7 @@ const SingleDrops = () => {
               <Title text1={"SINGLE"} text2={"DROPS"} />
             </div>
             <p className="text-sm text-gray-600 mt-1">
-              Standalone limited releases crafted outside our seasonal collections.
+              Standalone releases outside our collections.
             </p>
           </div>
           {dropProducts.length > 0 && (
