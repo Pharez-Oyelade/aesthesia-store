@@ -12,6 +12,7 @@ import { NavLink, Link, useLocation } from "react-router-dom";
 import { assets } from "../assets/assets";
 import { shopContext } from "../context/ShopContext";
 import LogoutButton from "./LogoutButton";
+import MobileDrawerSearch from "./MobileDrawerSearch";
 import {
   buildCollectionTree,
   getCollectionBannerUrl,
@@ -27,7 +28,6 @@ const Navbar = () => {
   const [hoveredPreviewId, setHoveredPreviewId] = useState(null);
   const [expandedDesktopIds, setExpandedDesktopIds] = useState({});
   const [expandedMobileIds, setExpandedMobileIds] = useState({});
-  const [mobileSearch, setMobileSearch] = useState("");
   const location = useLocation();
   const isDark = !(isScrolled || isHovered || collectionDropdown);
   const textColor = isDark ? "text-white" : "text-gray-900";
@@ -39,7 +39,6 @@ const Navbar = () => {
   const {
     collection,
     products,
-    setSearch,
     setShowSearch,
     navigate,
     getCartCount,
@@ -116,14 +115,6 @@ const Navbar = () => {
       ...prev,
       [String(colId)]: !prev[String(colId)],
     }));
-  };
-
-  const handleMobileSearchSubmit = (e) => {
-    e.preventDefault();
-    setSearch(mobileSearch);
-    setShowSearch(true);
-    setIsVisible(false);
-    navigate("/collection");
   };
 
   useEffect(() => {
@@ -401,7 +392,7 @@ const Navbar = () => {
             aria-label={isVisible ? "Close navigation menu" : "Open navigation menu"}
             aria-expanded={isVisible}
             onClick={() => setIsVisible(true)}
-            className={`p-1.5 rounded-full cursor-pointer md:hidden ${hoverColor}`}
+            className={`p-1.5 rounded-full cursor-pointer touch-manipulation md:hidden ${hoverColor}`}
           >
             <RiMenuFoldLine className="text-xl" />
           </button>
@@ -623,22 +614,22 @@ const Navbar = () => {
 
       {/* Mobile Slide-Over Drawer (sibling of header so backdrop-blur on header never clips fixed inset-0) */}
       <div
-        className={`fixed inset-0 z-50 md:hidden transition-opacity duration-300 ${
+        className={`fixed inset-0 z-50 md:hidden transition-opacity duration-150 ${
           isVisible
             ? "opacity-100 pointer-events-auto"
             : "opacity-0 pointer-events-none"
         }`}
         aria-hidden={!isVisible}
       >
-        {/* Backdrop */}
+        {/* Backdrop (no backdrop-blur so mobile GPU composites at full frame rate) */}
         <div
           onClick={() => setIsVisible(false)}
-          className="absolute inset-0 bg-black/45 backdrop-blur-xs"
+          className="absolute inset-0 bg-black/45"
         />
 
         {/* Drawer Panel */}
         <aside
-          className={`relative ml-auto w-[86%] max-w-sm h-full bg-white text-gray-800 shadow-2xl flex flex-col transition-transform duration-300 ease-out ${
+          className={`relative ml-auto w-[86%] max-w-sm h-full bg-white text-gray-800 shadow-2xl flex flex-col will-change-transform transition-transform duration-150 ease-out ${
             isVisible ? "translate-x-0" : "translate-x-full"
           }`}
         >
@@ -661,25 +652,11 @@ const Navbar = () => {
             </button>
           </div>
 
-          {/* Mobile Quick Search */}
-          <form
-            onSubmit={handleMobileSearchSubmit}
-            className="px-5 pt-4 pb-2"
+          {/* Mobile Live Predictive Search + Navigation */}
+          <MobileDrawerSearch
+            isOpen={isVisible}
+            onClose={() => setIsVisible(false)}
           >
-            <div className="flex items-center gap-2 px-3.5 py-2 rounded-xl bg-gray-100 border border-transparent focus-within:border-gray-300 focus-within:bg-white transition">
-              <MdOutlineSearch className="text-gray-500 text-lg shrink-0" />
-              <input
-                type="text"
-                value={mobileSearch}
-                onChange={(e) => setMobileSearch(e.target.value)}
-                placeholder="Search pieces & collections..."
-                className="w-full bg-transparent text-sm text-gray-800 outline-none placeholder:text-gray-400"
-              />
-            </div>
-          </form>
-
-          {/* Scrollable Links */}
-          <div className="flex-1 overflow-y-auto px-5 py-3 flex flex-col gap-1">
             <Link
               to="/"
               onClick={() => setIsVisible(false)}
@@ -874,7 +851,7 @@ const Navbar = () => {
                 CONTACT
               </Link>
             </div>
-          </div>
+          </MobileDrawerSearch>
 
           {/* Drawer Footer: Currency Switcher & Account CTA */}
           <div className="border-t border-gray-100 px-5 py-4 bg-gray-50/80 flex flex-col gap-3">
