@@ -2,6 +2,7 @@ import React, { useEffect, useMemo, useState } from "react";
 import { assets } from "../assets/assets";
 import axios from "axios";
 import { toast } from "react-toastify";
+import { useScrollLock } from "../hooks/useScrollLock";
 
 const Section = ({ token }) => {
   const [bannerImage, setBannerImage] = useState(false);
@@ -33,6 +34,8 @@ const Section = ({ token }) => {
   // Delete confirmation state
   const [deleteTarget, setDeleteTarget] = useState(null);
   const [isDeleting, setIsDeleting] = useState(false);
+
+  useScrollLock(Boolean(editTarget || moveTarget || deleteTarget));
 
   const backendUrl = import.meta.env.VITE_BACKEND_URL;
 
@@ -268,7 +271,7 @@ const Section = ({ token }) => {
   const isCreatingSub = Boolean(parentSection);
 
   return (
-    <div className="w-full max-w-7xl px-4 sm:px-6 lg:px-8 py-8 mx-[25%]">
+    <div className="w-full max-w-6xl mx-auto py-2 sm:py-4">
       <div className="flex flex-wrap justify-between items-center gap-4 mb-8">
         <div>
           <h2 className="text-2xl sm:text-3xl font-bold text-gray-800">
@@ -300,7 +303,7 @@ const Section = ({ token }) => {
       >
         <form
           onSubmit={handleSectionSubmit}
-          className="bg-white shadow-xl rounded-2xl p-8 border border-gray-100 max-w-3xl mx-auto"
+          className="bg-white shadow-xl rounded-2xl p-4 sm:p-8 border border-gray-100 max-w-3xl mx-auto"
         >
           <h3 className="text-xl font-bold text-gray-700 mb-6">
             {isCreatingSub ? "Create Subcollection" : "Create New Collection"}
@@ -550,7 +553,7 @@ const Section = ({ token }) => {
                       return (
                         <div
                           key={sub._id}
-                          className="bg-white rounded-xl border border-gray-200 p-3.5 flex items-center justify-between gap-3 shadow-xs"
+                          className="bg-white rounded-xl border border-gray-200 p-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-3 shadow-xs"
                         >
                           <div className="flex items-center gap-3 min-w-0">
                             <div className="w-14 h-14 rounded-lg overflow-hidden bg-gray-100 border border-gray-200 shrink-0 relative">
@@ -644,10 +647,10 @@ const Section = ({ token }) => {
       {/* Edit Collection / Subcollection Modal */}
       {editTarget && (
         <div
-          className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4 overflow-auto"
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-3 sm:p-4 overflow-y-auto overscroll-contain"
           style={{ backdropFilter: "blur(2px)" }}
         >
-          <div className="bg-white rounded-2xl shadow-2xl p-6 sm:p-8 w-full max-w-xl relative my-auto">
+          <div className="bg-white rounded-2xl shadow-2xl p-5 sm:p-8 w-full max-w-xl relative my-auto max-h-[90vh] overflow-y-auto overscroll-contain">
             <button
               type="button"
               onClick={() => setEditTarget(null)}
@@ -785,10 +788,10 @@ const Section = ({ token }) => {
       {/* Move Collection Modal */}
       {moveTarget && (
         <div
-          className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4"
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-3 sm:p-4 overscroll-contain"
           style={{ backdropFilter: "blur(2px)" }}
         >
-          <div className="bg-white rounded-2xl shadow-2xl p-6 sm:p-8 w-full max-w-md relative">
+          <div className="bg-white rounded-2xl shadow-2xl p-5 sm:p-8 w-full max-w-md relative max-h-[90vh] overflow-y-auto overscroll-contain">
             <button
               type="button"
               onClick={() => setMoveTarget(null)}
@@ -863,10 +866,10 @@ const Section = ({ token }) => {
       {/* Delete Confirmation Modal */}
       {deleteTarget && (
         <div
-          className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4"
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4 overscroll-contain"
           style={{ backdropFilter: "blur(2px)" }}
         >
-          <div className="bg-white rounded-2xl shadow-xl p-6 sm:p-8 w-full max-w-sm text-center">
+          <div className="bg-white rounded-2xl shadow-xl p-6 sm:p-8 w-full max-w-sm max-h-[90vh] overflow-y-auto text-center">
             <h3 className="text-lg font-bold text-gray-800 mb-2">
               Delete "{deleteTarget.name}"?
             </h3>

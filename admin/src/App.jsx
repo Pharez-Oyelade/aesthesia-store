@@ -1,9 +1,9 @@
-import React, { useState, useEffect, lazy, Suspense } from "react";
+import React, { useState, useEffect, lazy, Suspense, useCallback } from "react";
 import { TbCurrencyNaira } from "react-icons/tb";
 
 import Navbar from "./components/Navbar";
 import Sidebar from "./components/Sidebar";
-import { Routes, Route } from "react-router-dom";
+import { Routes, Route, useLocation } from "react-router-dom";
 import { ToastContainer } from "react-toastify";
 
 // Lazy load page components
@@ -27,24 +27,41 @@ const App = () => {
   const [token, setToken] = useState(
     localStorage.getItem("token") ? localStorage.getItem("token") : ""
   );
+  const [isSidebarOpen, setIsSidebarOpen] = useState(false);
+  const location = useLocation();
 
   useEffect(() => {
     localStorage.setItem("token", token);
   }, [token]);
 
+  useEffect(() => {
+    setIsSidebarOpen(false);
+  }, [location.pathname]);
+
+  const closeSidebar = useCallback(() => {
+    setIsSidebarOpen(false);
+  }, []);
+
+  const toggleSidebar = useCallback(() => {
+    setIsSidebarOpen((open) => !open);
+  }, []);
+
   return (
-    <div className="bg-gray-50 min-h-screen">
+    <div className="bg-gray-50 min-h-screen flex flex-col">
       <ToastContainer />
       <Suspense fallback={<LoadingFallback />}>
         {token === "" ? (
           <Login setToken={setToken} />
         ) : (
           <>
-            <Navbar setToken={setToken} />
-            <hr />
-            <div className="flex w-full">
-              <Sidebar />
-              <div className="w-[70%] mx-auto ml-[max(5vw,25px)] my-8 text-gray-600 text-base">
+            <Navbar
+              setToken={setToken}
+              isSidebarOpen={isSidebarOpen}
+              onToggleSidebar={toggleSidebar}
+            />
+            <div className="flex w-full flex-1">
+              <Sidebar isOpen={isSidebarOpen} onClose={closeSidebar} />
+              <main className="flex-1 min-w-0 px-3 sm:px-6 lg:px-8 py-5 sm:py-8 text-gray-600 text-base">
                 <Routes>
                   <Route path="/add" element={<Add token={token} />} />
                   <Route path="/list" element={<List token={token} />} />
@@ -54,7 +71,7 @@ const App = () => {
                     element={<Section token={token} />}
                   />
                 </Routes>
-              </div>
+              </main>
             </div>
           </>
         )}
