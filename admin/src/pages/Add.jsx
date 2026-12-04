@@ -2,9 +2,19 @@ import React, { useState, useEffect } from "react";
 import { assets } from "../assets/assets";
 import axios from "axios";
 import { toast } from "react-toastify";
-
-const createEmptyProductImages = () =>
-  Array(parseInt(import.meta.env.VITE_MAX_PRODUCT_IMAGES)).fill(false);
+import CollectionSelect from "../components/CollectionSelect";
+import SetPiecesEditor from "../components/SetPiecesEditor";
+import MeasurementFieldsEditor from "../components/MeasurementFieldsEditor";
+import {
+  serializeSetPiecesForApi,
+  validateSetPiecesClient,
+} from "../utils/setPieceUtils";
+import {
+  createDefaultMeasurementFields,
+  serializeMeasurementFieldsForApi,
+  validateMeasurementFieldsClient,
+} from "../utils/measurementUtils";
+import { createEmptyProductImages } from "../utils/productImageUtils";
 
 const Add = ({ token }) => {
   const [images, setImages] = useState(createEmptyProductImages);
@@ -16,12 +26,20 @@ const Add = ({ token }) => {
   const [description, setDescription] = useState("");
   const [price, setPrice] = useState("");
   const [section, setSection] = useState("");
+  const [isSingleDrop, setIsSingleDrop] = useState(false);
   const [bestseller, setBestseller] = useState(false);
   const [preorder, setPreorder] = useState(false);
   const [sizes, setSizes] = useState([]);
   const [colors, setColors] = useState([]);
   const [newColor, setNewColor] = useState("");
   const [weight, setWeight] = useState("");
+  const [sellPiecesSeparately, setSellPiecesSeparately] = useState(false);
+  const [setPieces, setSetPieces] = useState([]);
+  const [customMeasurementsEnabled, setCustomMeasurementsEnabled] =
+    useState(true);
+  const [measurementFields, setMeasurementFields] = useState(
+    createDefaultMeasurementFields,
+  );
 
   const [loading, setLoading] = useState(false);
 
@@ -58,6 +76,31 @@ const Add = ({ token }) => {
       setLoading(false);
       return;
     }
+    if (!isSingleDrop && !section) {
+      toast.error("Please select a collection or mark as a Single Drop");
+      setLoading(false);
+      return;
+    }
+
+    const setPiecesError = validateSetPiecesClient(
+      setPieces,
+      sellPiecesSeparately,
+    );
+    if (setPiecesError) {
+      toast.error(setPiecesError);
+      setLoading(false);
+      return;
+    }
+
+    const measurementFieldsError = validateMeasurementFieldsClient(
+      measurementFields,
+      customMeasurementsEnabled,
+    );
+    if (measurementFieldsError) {
+      toast.error(measurementFieldsError);
+      setLoading(false);
+      return;
+    }
 
     try {
       const formData = new FormData();
@@ -68,7 +111,8 @@ const Add = ({ token }) => {
       formData.append("specificDetails", specificDetails);
       formData.append("description", description);
       formData.append("price", price);
-      formData.append("section", section);
+      formData.append("isSingleDrop", isSingleDrop);
+      formData.append("section", isSingleDrop ? "" : section);
       formData.append("bestseller", bestseller);
       formData.append("preorder", preorder);
       formData.append("sizes", JSON.stringify(sizes.length > 0 ? sizes : []));
@@ -77,6 +121,22 @@ const Add = ({ token }) => {
         JSON.stringify(colors.length > 0 ? colors : []),
       );
       formData.append("weight", weight || "0");
+      formData.append("sellPiecesSeparately", sellPiecesSeparately);
+      formData.append(
+        "setPieces",
+        JSON.stringify(
+          sellPiecesSeparately ? serializeSetPiecesForApi(setPieces) : [],
+        ),
+      );
+      formData.append("customMeasurementsEnabled", customMeasurementsEnabled);
+      formData.append(
+        "measurementFields",
+        JSON.stringify(
+          customMeasurementsEnabled
+            ? serializeMeasurementFieldsForApi(measurementFields)
+            : [],
+        ),
+      );
 
       images.forEach((image, index) => {
         if (image) {
@@ -103,13 +163,18 @@ const Add = ({ token }) => {
         setStory("");
         setDescription("");
         setPrice("");
-        setSection("clothes");
+        setSection("");
+        setIsSingleDrop(false);
         setBestseller(false);
         setPreorder(false);
         setSizes([]);
         setColors([]);
         setNewColor("");
         setWeight("");
+        setSellPiecesSeparately(false);
+        setSetPieces([]);
+        setCustomMeasurementsEnabled(true);
+        setMeasurementFields(createDefaultMeasurementFields());
         setImages(createEmptyProductImages());
         setLoading(false);
       } else {
@@ -137,11 +202,11 @@ const Add = ({ token }) => {
   return (
     <form
       onSubmit={handleSubmit}
-      className="bg-white shadow-xl rounded-2xl p-8 w-full max-w-3xl mx-[25%] sm:mx-[40%] flex flex-col gap-6 border border-gray-100"
+      className="bg-white shadow-xl rounded-2xl p-4 sm:p-8 w-full max-w-3xl mx-auto flex flex-col gap-6 border border-gray-100"
     >
       <div>
         <p className="mb-2 font-semibold text-gray-700">Upload Image</p>
-        <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
+        <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
           {images.map((image, index) => (
             <label key={index} htmlFor={`image${index + 1}`}>
               <img
@@ -219,23 +284,67 @@ const Add = ({ token }) => {
           placeholder="Product Story"
         />
       </div>
+      <div>
+        <label className="mb-2 font-semibold text-gray-700 block">
+          Release Type
+        </label>
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+          <button
+            type="button"
+            onClick={() => setIsSingleDrop(false)}
+            className={`px-4 py-2.5 rounded-lg border-2 font-semibold text-sm transition text-left cursor-pointer ${
+              !isSingleDrop
+                ? "bg-red-50 border-red-600 text-red-700"
+                : "bg-gray-50 border-gray-200 text-gray-700 hover:bg-gray-100"
+            }`}
+          >
+            Collection Product
+            <span className="block text-xs font-normal text-gray-500 mt-0.5">
+              Assign this piece to an existing collection
+            </span>
+          </button>
+          <button
+            type="button"
+            onClick={() => {
+              setIsSingleDrop(true);
+              setSection("");
+            }}
+            className={`px-4 py-2.5 rounded-lg border-2 font-semibold text-sm transition text-left cursor-pointer ${
+              isSingleDrop
+                ? "bg-amber-50 border-amber-600 text-amber-800"
+                : "bg-gray-50 border-gray-200 text-gray-700 hover:bg-gray-100"
+            }`}
+          >
+            Single Drop (Standalone)
+            <span className="block text-xs font-normal text-gray-500 mt-0.5">
+              Publish directly without a parent collection
+            </span>
+          </button>
+        </div>
+      </div>
+
       <div className="flex flex-col sm:flex-row gap-4">
         <div className="flex-1">
           <label className="mb-2 font-semibold text-gray-700 block">
-            Collection
+            Collection{!isSingleDrop && "*"}
           </label>
-          <select
-            onChange={(e) => setSection(e.target.value)}
-            value={section}
-            className="w-full px-4 py-2 rounded-lg border border-gray-300 focus:ring-2 focus:ring-red-200 outline-none transition"
-          >
-            <option value="">Select a collection</option>
-            {availableSections.map((section) => (
-              <option key={section._id} value={section._id}>
-                {section.name}
-              </option>
-            ))}
-          </select>
+          <CollectionSelect
+            sections={availableSections}
+            value={isSingleDrop ? "" : section}
+            onChange={setSection}
+            disabled={isSingleDrop}
+            placeholder={
+              isSingleDrop
+                ? "Not required (Single Drop)"
+                : "Select a collection"
+            }
+            className="w-full px-4 py-2 rounded-lg border border-gray-300 focus:ring-2 focus:ring-red-200 outline-none transition disabled:bg-gray-100 disabled:text-gray-400 disabled:cursor-not-allowed"
+          />
+          {isSingleDrop && (
+            <p className="text-xs text-amber-700 mt-1.5">
+              This product will be published as a standalone single-drop.
+            </p>
+          )}
         </div>
         <div className="flex-1">
           <label className="mb-2 font-semibold text-gray-700 block">
@@ -339,6 +448,20 @@ const Add = ({ token }) => {
           </div>
         )}
       </div>
+      <SetPiecesEditor
+        enabled={sellPiecesSeparately}
+        onToggle={setSellPiecesSeparately}
+        pieces={setPieces}
+        onChange={setSetPieces}
+        idPrefix="add-set-pieces"
+      />
+      <MeasurementFieldsEditor
+        enabled={customMeasurementsEnabled}
+        onToggle={setCustomMeasurementsEnabled}
+        fields={measurementFields}
+        onChange={setMeasurementFields}
+        idPrefix="add-measurement-fields"
+      />
       <div className="flex items-center gap-3 mt-2">
         <input
           onChange={() => setBestseller((prev) => !prev)}

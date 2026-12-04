@@ -124,6 +124,7 @@ const AddedToCartModal = ({
                   {summary.name}
                 </p>
                 <div className="text-gray-600 text-xs mt-1 space-y-0.5">
+                  {summary.setPiece && <p>Option: {summary.setPiece}</p>}
                   {summary.size && <p>Size: {summary.size}</p>}
                   {summary.color && (
                     <p>
@@ -132,6 +133,11 @@ const AddedToCartModal = ({
                     </p>
                   )}
                   {summary.fitLength && <p>Length: {summary.fitLength}</p>}
+                  {summary.additionalNotes && (
+                    <p className="line-clamp-2">
+                      Notes: {summary.additionalNotes}
+                    </p>
+                  )}
                   <p>Qty: {summary.quantity}</p>
                 </div>
                 <p className="font-bold text-[#691110] mt-1.5">

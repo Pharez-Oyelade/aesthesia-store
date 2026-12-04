@@ -1,4 +1,5 @@
 import ReactPixel from "react-facebook-pixel";
+import { resolveProductOptionPricing } from "./setPieceHelpers";
 
 const META_PIXEL_ID = import.meta.env.VITE_META_PIXEL_ID;
 const META_CURRENCY = "NGN";
@@ -20,18 +21,16 @@ const getPagePayload = () => {
   });
 };
 
-const getProductPrice = (product) => {
-  const price = product?.onSale ? product.salePrice : product?.price;
-  const numericPrice = Number(price);
-
-  return Number.isFinite(numericPrice) ? numericPrice : 0;
+const getProductPrice = (product, setPiece = "") => {
+  const { unitPrice } = resolveProductOptionPricing(product, setPiece);
+  return Number.isFinite(unitPrice) ? unitPrice : 0;
 };
 
 const getProductId = (product) => product?._id || product?.id;
 
 export const buildProductPayload = (product, quantity = 1, options = {}) => {
   const productId = getProductId(product);
-  const itemPrice = getProductPrice(product);
+  const itemPrice = getProductPrice(product, options.setPiece);
   const itemQuantity = Number(quantity) || 1;
 
   return cleanPayload({
@@ -48,16 +47,23 @@ export const buildProductPayload = (product, quantity = 1, options = {}) => {
       : undefined,
     content_type: "product",
     content_name: product?.name,
-    content_category: product?.section || product?.category,
+    content_category:
+      product?.section ||
+      (product?.isSingleDrop ? "Single Drop" : undefined) ||
+      product?.category,
     value: itemPrice * itemQuantity,
     currency: META_CURRENCY,
     num_items: itemQuantity,
     product_id: productId,
     product_name: product?.name,
-    product_category: product?.section || product?.category,
+    product_category:
+      product?.section ||
+      (product?.isSingleDrop ? "Single Drop" : undefined) ||
+      product?.category,
     size: options.size || undefined,
     color: options.color || undefined,
     fit_length: options.fitLength || undefined,
+    set_piece: options.setPiece || undefined,
   });
 };
 
@@ -70,7 +76,7 @@ export const buildCartPayload = (cartItems, products) => {
       return {
         item,
         product,
-        price: getProductPrice(product),
+        price: getProductPrice(product, item.setPiece),
       };
     })
     .filter(Boolean);

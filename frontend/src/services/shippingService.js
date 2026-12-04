@@ -1,4 +1,10 @@
 // International shipping rates by weight tiers (in NGN)
+import {
+  parseMeasurementsSafe,
+  resolveProductOptionPricing,
+  SET_PIECE_KEY,
+} from "../utils/setPieceHelpers.js";
+
 const INTERNATIONAL_RATES = {
   UK: [
     { min: 0, max: 0.9, price: 65000 },
@@ -138,19 +144,19 @@ export function calculateCartWeight(cartItems, products) {
 
   for (const itemId in cartItems) {
     const product = products.find((p) => p._id === itemId);
-    // Skip if product not found or weight is missing (null/undefined).
-    // Do NOT use a falsy check for weight because a weight of 0 is a valid numeric value.
-    if (!product || product.weight == null) continue;
+    if (!product) continue;
 
     for (const size in cartItems[itemId]) {
       for (const colorKey in cartItems[itemId][size]) {
         for (const mKey in cartItems[itemId][size][colorKey]) {
           const quantity = cartItems[itemId][size][colorKey][mKey];
           if (quantity > 0) {
+            const parsedMeasurements = parseMeasurementsSafe(mKey);
+            const setPiece = parsedMeasurements[SET_PIECE_KEY] || "";
             // Normalize weight units:
             // - If weight looks small (e.g. < 10) we assume it's in kilograms and convert to grams.
             // - If it's larger (>= 10) we assume it's already in grams.
-            let w = Number(product.weight) || 0;
+            let w = resolveProductOptionPricing(product, setPiece).weight;
             if (w > 0 && w < 10) {
               // treat as kg -> convert to grams
               w = w * 1000;

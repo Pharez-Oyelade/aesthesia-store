@@ -3,6 +3,7 @@ import { shopContext } from "../context/ShopContext";
 import { Link } from "react-router-dom";
 import { IoMdHeartDislike } from "react-icons/io";
 import axios from "axios";
+import { getProductCardPricing } from "../utils/setPieceHelpers";
 
 const Wishlist = () => {
   const {
@@ -12,7 +13,9 @@ const Wishlist = () => {
     wishlist,
     setWishlist,
     products,
+    productsLoading,
     currency,
+    convertPrice,
   } = useContext(shopContext);
 
   const handleRemove = async (id) => {
@@ -35,7 +38,11 @@ const Wishlist = () => {
     }
   };
 
-  if (!wishlist.length) {
+  const visibleWishlist = wishlist.filter((id) =>
+    products.some((p) => p._id === id)
+  );
+
+  if (!productsLoading && !visibleWishlist.length) {
     return (
       <div className="p-8 text-center">
         <h2 className="text-2xl font-semibold mb-4">Your wishlist is empty</h2>
@@ -50,7 +57,7 @@ const Wishlist = () => {
     <div className="p-8">
       <h2 className="text-2xl font-semibold mb-6">Your Wishlist</h2>
       <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-6">
-        {wishlist.map((id) => {
+        {visibleWishlist.map((id) => {
           const product = products.find((p) => p._id === id);
           if (!product) return null;
           return (
@@ -77,8 +84,16 @@ const Wishlist = () => {
               />
               <h3 className="font-medium text-lg mb-1">{product.name}</h3>
               <p className="text-md text-gray-500 flex items-center gap-1 mb-2">
-                {currency}
-                {product.price}
+                {(() => {
+                  const cardPricing = getProductCardPricing(product);
+                  return (
+                    <>
+                      {cardPricing.showFromPrefix ? "From " : ""}
+                      {currency}
+                      {convertPrice(cardPricing.lowestOptionPrice)}
+                    </>
+                  );
+                })()}
               </p>
               <div className="flex gap-2">
                 <Link

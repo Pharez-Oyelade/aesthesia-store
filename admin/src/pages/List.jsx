@@ -5,22 +5,40 @@ import { toast } from "react-toastify";
 import { FaSearch } from "react-icons/fa";
 import { IoClose } from "react-icons/io5";
 import ArrayInput from "../components/ArrayInput";
+import CollectionSelect from "../components/CollectionSelect";
+import SetPiecesEditor from "../components/SetPiecesEditor";
+import MeasurementFieldsEditor from "../components/MeasurementFieldsEditor";
+import {
+  serializeSetPiecesForApi,
+  validateSetPiecesClient,
+} from "../utils/setPieceUtils";
+import {
+  createDefaultMeasurementFields,
+  serializeMeasurementFieldsForApi,
+  validateMeasurementFieldsClient,
+} from "../utils/measurementUtils";
+import { resolveSectionDisplay } from "../utils/sectionUtils";
 import { getOptimizedUrl } from "../utils/cloudinaryHelper";
 import { assets } from "../assets/assets";
-
-const MAX_PRODUCT_IMAGES = parseInt(import.meta.env.VITE_MAX_PRODUCT_IMAGES);
-const createEmptyProductImages = () => Array(MAX_PRODUCT_IMAGES).fill(false);
+import {
+  MAX_PRODUCT_IMAGES,
+  createEmptyProductImages,
+} from "../utils/productImageUtils";
+import { useScrollLock } from "../hooks/useScrollLock";
 
 const List = ({ token }) => {
   const [list, setList] = useState([]);
   const [showConfirm, setShowConfirm] = useState(false);
   const [selectedProduct, setSelectedProduct] = useState(null);
   const [editProduct, setEditProduct] = useState(null); // product being edited
+  const [availableSections, setAvailableSections] = useState([]);
+  const [releaseFilter, setReleaseFilter] = useState("all");
   const [editFields, setEditFields] = useState({
     name: "",
     description: "",
     price: "",
     section: "",
+    isSingleDrop: false,
     sizes: [],
     bestseller: false,
     onSale: false,
@@ -30,6 +48,10 @@ const List = ({ token }) => {
     weight: "",
     fitLength: [],
     colors: [],
+    sellPiecesSeparately: false,
+    setPieces: [],
+    customMeasurementsEnabled: true,
+    measurementFields: [],
   });
   const [editImages, setEditImages] = useState(createEmptyProductImages);
   const [search, setSearch] = useState("");
@@ -38,6 +60,8 @@ const List = ({ token }) => {
   const [isSaving, setIsSaving] = useState(false);
 
   const FEATURE_EDIT_PRODUCTS = true;
+
+  useScrollLock(Boolean(editProduct) || Boolean(showConfirm && selectedProduct));
 
   const fetchList = async () => {
     try {
@@ -107,22 +131,46 @@ const List = ({ token }) => {
       : assets.upload_area;
   };
 
+  const fetchSections = async () => {
+    try {
+      const response = await axios.get(backendUrl + "/api/section/list");
+      if (response.data.success) {
+        setAvailableSections(response.data.sections || []);
+      }
+    } catch (error) {
+      console.log(error);
+    }
+  };
+
   useEffect(() => {
     fetchList();
+    fetchSections();
   }, []);
 
-  // Filtered list based on search
+  // Filtered list based on release type & search
   const filteredList = list.filter((item) => {
-    const q = search.toLowerCase();
+    const isDrop = Boolean(item.isSingleDrop || !item.section);
+    if (releaseFilter === "single-drop" && !isDrop) return false;
+    if (releaseFilter === "collection" && isDrop) return false;
+
+    const q = search.toLowerCase().trim();
+    if (!q) return true;
+    const { label, parentDoc } = resolveSectionDisplay(item, availableSections);
     return (
-      item.name.toLowerCase().includes(q) ||
-      (item.section && item.section.toLowerCase().includes(q))
+      (item.name || "").toLowerCase().includes(q) ||
+      (item.section || "").toLowerCase().includes(q) ||
+      label.toLowerCase().includes(q) ||
+      (parentDoc?.name || "").toLowerCase().includes(q) ||
+      (isDrop &&
+        ("single drop".includes(q) ||
+          "single-drop".includes(q) ||
+          "standalone".includes(q)))
     );
   });
 
   return (
     <>
-      <div className="bg-white shadow-xl rounded-2xl p-8 border border-gray-100 mx-[25%] sm:mx-[28%] w-full">
+      <div className="bg-white shadow-xl rounded-2xl p-4 sm:p-8 border border-gray-100 max-w-6xl mx-auto w-full">
         <div className="flex items-center justify-between">
           <p className="mb-4 text-2xl font-bold text-red-700">
             All Products List
@@ -135,10 +183,31 @@ const List = ({ token }) => {
           </button>
         </div>
 
+        <div className="flex flex-wrap gap-2 mb-4">
+          {[
+            { id: "all", label: "All" },
+            { id: "collection", label: "Collections" },
+            { id: "single-drop", label: "Single Drops" },
+          ].map((tab) => (
+            <button
+              key={tab.id}
+              type="button"
+              onClick={() => setReleaseFilter(tab.id)}
+              className={`px-3.5 py-1.5 rounded-full text-sm font-semibold transition cursor-pointer ${
+                releaseFilter === tab.id
+                  ? "bg-red-700 text-white shadow-sm"
+                  : "bg-gray-100 text-gray-700 hover:bg-gray-200"
+              }`}
+            >
+              {tab.label}
+            </button>
+          ))}
+        </div>
+
         {showSearch && (
           <input
             type="text"
-            placeholder="Search by name or section..."
+            placeholder="Search by name, collection, or 'single drop'..."
             value={search}
             onChange={(e) => setSearch(e.target.value)}
             className="mb-4 px-4 py-2 border rounded-lg w-full focus:ring-2 focus:ring-red-200 outline-none transition"
@@ -155,15 +224,46 @@ const List = ({ token }) => {
           {filteredList.map((item, index) => (
             <div
               className="grid grid-cols-[1fr] md:grid-cols-[1fr_3fr_1fr_1fr_1fr] items-center gap-2 py-3 px-4 border-b border-gray-100 text-base bg-white hover:bg-gray-50 transition rounded-xl border-2"
-              key={index}
+              key={item._id || index}
             >
               <img
                 className="w-14 h-14 object-cover rounded-lg border"
                 src={getOptimizedUrl(item.image[0]?.url, 100)}
                 alt=""
               />
-              <p className="font-medium">{item.name}</p>
-              <p>{item.section}</p>
+              <div className="flex flex-col gap-1">
+                <p className="font-medium">{item.name}</p>
+                {item.sellPiecesSeparately &&
+                  Array.isArray(item.setPieces) &&
+                  item.setPieces.length > 0 && (
+                    <span className="inline-block w-fit px-2 py-0.5 text-[11px] font-semibold rounded-full bg-purple-100 text-purple-800">
+                      Set + {item.setPieces.length} piece
+                      {item.setPieces.length === 1 ? "" : "s"}
+                    </span>
+                  )}
+              </div>
+              <div>
+                {item.isSingleDrop || !item.section ? (
+                  <span className="inline-block px-2.5 py-0.5 text-xs font-semibold rounded-full bg-amber-100 text-amber-800">
+                    Single Drop
+                  </span>
+                ) : (() => {
+                  const { parentDoc, sectionDoc, isSubcollection } =
+                    resolveSectionDisplay(item, availableSections);
+                  return isSubcollection && parentDoc ? (
+                    <div className="flex flex-col">
+                      <span className="text-[11px] font-semibold uppercase tracking-wide text-gray-400">
+                        {parentDoc.name}
+                      </span>
+                      <span className="text-sm font-medium text-gray-800">
+                        {sectionDoc?.name || item.section}
+                      </span>
+                    </div>
+                  ) : (
+                    <p>{sectionDoc?.name || item.section}</p>
+                  );
+                })()}
+              </div>
               <p className="flex items-center gap-1 font-semibold text-red-700">
                 {currency}
                 {item.price}
@@ -178,6 +278,10 @@ const List = ({ token }) => {
                 {FEATURE_EDIT_PRODUCTS && (
                   <button
                     onClick={() => {
+                      const { sectionDoc } = resolveSectionDisplay(
+                        item,
+                        availableSections,
+                      );
                       setEditProduct(item);
                       setEditImages(createEmptyProductImages());
                       setEditFields({
@@ -185,7 +289,12 @@ const List = ({ token }) => {
                         description: item.description || "",
                         specificDetails: item.specificDetails || "",
                         price: item.price || "",
-                        section: item.section || "",
+                        section:
+                          item.sectionId ||
+                          sectionDoc?._id ||
+                          item.section ||
+                          "",
+                        isSingleDrop: Boolean(item.isSingleDrop || !item.section),
                         weight: item.weight || "",
                         // store colors as array
                         colors: item.colors || [],
@@ -201,6 +310,31 @@ const List = ({ token }) => {
                           item.salePrice !== null
                             ? item.salePrice
                             : "",
+                        sellPiecesSeparately: Boolean(item.sellPiecesSeparately),
+                        setPieces: Array.isArray(item.setPieces)
+                          ? item.setPieces.map((p) => ({
+                              name: p.name || "",
+                              price: p.price ?? "",
+                              salePrice: p.salePrice > 0 ? p.salePrice : "",
+                              weight:
+                                p.weight !== undefined && p.weight !== null
+                                  ? p.weight
+                                  : "",
+                            }))
+                          : [],
+                        customMeasurementsEnabled:
+                          item.customMeasurementsEnabled !== false,
+                        measurementFields:
+                          Array.isArray(item.measurementFields) &&
+                          item.measurementFields.length > 0
+                            ? item.measurementFields.map((f) => ({
+                                name: f.name || "",
+                                label: f.label || "",
+                                placeholder: f.placeholder || "",
+                              }))
+                            : item.customMeasurementsEnabled === false
+                              ? []
+                              : createDefaultMeasurementFields(),
                       });
                     }}
                     className="bg-blue-100 text-blue-700 rounded-full px-4 py-1 font-bold hover:bg-blue-200"
@@ -217,10 +351,10 @@ const List = ({ token }) => {
       {/* ........... EDIT PRODUCTS MODAL .............. */}
       {editProduct && (
         <div
-          className="fixed inset-0 z-100 flex items-center justify-center bg-transparent bg-opacity-50 overflow-auto"
+          className="fixed inset-0 z-100 flex items-center justify-center bg-black/40 p-3 sm:p-4 overflow-y-auto overscroll-contain"
           style={{ backdropFilter: "blur(2px)" }}
         >
-          <div className="bg-white rounded-2xl shadow-2xl p-8 w-full max-w-2xl relative my-auto">
+          <div className="bg-white rounded-2xl shadow-2xl p-5 sm:p-8 w-full max-w-2xl relative my-auto max-h-[90vh] overflow-y-auto overscroll-contain">
             <button
               className="absolute top-3 right-3 text-gray-400 hover:text-red-600 text-2xl font-bold"
               onClick={() => setEditProduct(null)}
@@ -232,6 +366,26 @@ const List = ({ token }) => {
             <form
               onSubmit={async (e) => {
                 e.preventDefault();
+                if (!editFields.isSingleDrop && !String(editFields.section || "").trim()) {
+                  toast.error("Please select a collection or mark as a Single Drop");
+                  return;
+                }
+                const setPiecesError = validateSetPiecesClient(
+                  editFields.setPieces,
+                  editFields.sellPiecesSeparately,
+                );
+                if (setPiecesError) {
+                  toast.error(setPiecesError);
+                  return;
+                }
+                const measurementFieldsError = validateMeasurementFieldsClient(
+                  editFields.measurementFields,
+                  editFields.customMeasurementsEnabled,
+                );
+                if (measurementFieldsError) {
+                  toast.error(measurementFieldsError);
+                  return;
+                }
                 setIsSaving(true);
                 try {
                   const formData = new FormData();
@@ -244,7 +398,11 @@ const List = ({ token }) => {
                     editFields.specificDetails || "",
                   );
                   formData.append("price", editFields.price || "");
-                  formData.append("section", editFields.section || "");
+                  formData.append("isSingleDrop", editFields.isSingleDrop);
+                  formData.append(
+                    "section",
+                    editFields.isSingleDrop ? "" : editFields.section || "",
+                  );
                   formData.append("weight", editFields.weight || "0");
                   formData.append("bestseller", editFields.bestseller);
                   formData.append("preorder", editFields.preorder);
@@ -256,6 +414,28 @@ const List = ({ token }) => {
                   formData.append(
                     "fitLength",
                     JSON.stringify(editFields.fitLength),
+                  );
+                  formData.append(
+                    "sellPiecesSeparately",
+                    editFields.sellPiecesSeparately,
+                  );
+                  formData.append(
+                    "setPieces",
+                    JSON.stringify(
+                      serializeSetPiecesForApi(editFields.setPieces),
+                    ),
+                  );
+                  formData.append(
+                    "customMeasurementsEnabled",
+                    editFields.customMeasurementsEnabled,
+                  );
+                  formData.append(
+                    "measurementFields",
+                    JSON.stringify(
+                      serializeMeasurementFieldsForApi(
+                        editFields.measurementFields,
+                      ),
+                    ),
                   );
 
                   editImages.forEach((image, index) => {
@@ -282,6 +462,7 @@ const List = ({ token }) => {
                     await fetchList();
                   } else {
                     toast.error(response.data.message);
+                    setIsSaving(false);
                   }
                 } catch (error) {
                   toast.error(error.message);
@@ -294,7 +475,7 @@ const List = ({ token }) => {
                 <p className="mb-2 font-semibold text-gray-700">
                   Product Images
                 </p>
-                <div className="grid grid-cols-3 gap-3">
+                <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
                   {Array.from({ length: MAX_PRODUCT_IMAGES }, (_, index) => (
                     <label key={index} htmlFor={`edit-image${index + 1}`}>
                       <img
@@ -327,6 +508,56 @@ const List = ({ token }) => {
                   }
                 />
               </label>
+
+              <div className="flex flex-col gap-2">
+                <span className="font-medium">Release Type</span>
+                <div className="flex gap-2">
+                  <button
+                    type="button"
+                    onClick={() =>
+                      setEditFields((f) => ({ ...f, isSingleDrop: false }))
+                    }
+                    className={`flex-1 px-3 py-2 rounded-lg border text-sm font-semibold transition cursor-pointer ${
+                      !editFields.isSingleDrop
+                        ? "bg-red-50 border-red-600 text-red-700"
+                        : "bg-gray-50 border-gray-200 text-gray-700"
+                    }`}
+                  >
+                    Collection
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() =>
+                      setEditFields((f) => ({
+                        ...f,
+                        isSingleDrop: true,
+                        section: "",
+                      }))
+                    }
+                    className={`flex-1 px-3 py-2 rounded-lg border text-sm font-semibold transition cursor-pointer ${
+                      editFields.isSingleDrop
+                        ? "bg-amber-50 border-amber-600 text-amber-800"
+                        : "bg-gray-50 border-gray-200 text-gray-700"
+                    }`}
+                  >
+                    Single Drop
+                  </button>
+                </div>
+                {!editFields.isSingleDrop && (
+                  <label className="font-medium mt-1">
+                    Collection
+                    <CollectionSelect
+                      sections={availableSections}
+                      value={editFields.section || ""}
+                      onChange={(val) =>
+                        setEditFields((f) => ({ ...f, section: val }))
+                      }
+                      placeholder="Select a collection"
+                      className="w-full px-3 py-2 border rounded-lg mt-1 font-normal"
+                    />
+                  </label>
+                )}
+              </div>
               <div className="flex gap-2">
                 <label className="font-medium">
                   Price
@@ -422,6 +653,34 @@ const List = ({ token }) => {
                   placeholder="Type color (e.g. Red) and press Enter"
                 />
               </div>
+
+              <SetPiecesEditor
+                enabled={editFields.sellPiecesSeparately}
+                onToggle={(checked) =>
+                  setEditFields((f) => ({ ...f, sellPiecesSeparately: checked }))
+                }
+                pieces={editFields.setPieces}
+                onChange={(nextPieces) =>
+                  setEditFields((f) => ({ ...f, setPieces: nextPieces }))
+                }
+                showSalePrice={editFields.onSale}
+                idPrefix="edit-set-pieces"
+              />
+
+              <MeasurementFieldsEditor
+                enabled={editFields.customMeasurementsEnabled}
+                onToggle={(checked) =>
+                  setEditFields((f) => ({
+                    ...f,
+                    customMeasurementsEnabled: checked,
+                  }))
+                }
+                fields={editFields.measurementFields}
+                onChange={(nextFields) =>
+                  setEditFields((f) => ({ ...f, measurementFields: nextFields }))
+                }
+                idPrefix="edit-measurement-fields"
+              />
 
               <div className="grid grid-cols-2">
                 <label className="font-medium">
@@ -529,10 +788,10 @@ const List = ({ token }) => {
       {/* Confirmation Dialog */}
       {showConfirm && selectedProduct && (
         <div
-          className="fixed inset-0 z-50 flex items-center justify-center bg-black/40"
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4 overscroll-contain"
           style={{ backdropFilter: "blur(2px)" }}
         >
-          <div className="bg-white rounded-2xl shadow-xl p-8 w-full max-w-sm flex flex-col items-center">
+          <div className="bg-white rounded-2xl shadow-xl p-6 sm:p-8 w-full max-w-sm max-h-[90vh] overflow-y-auto flex flex-col items-center">
             <img
               src={selectedProduct.image[0]?.url}
               alt={selectedProduct.name}

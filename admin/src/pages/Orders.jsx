@@ -15,17 +15,40 @@ function formatDate(date) {
 }
 
 const CUSTOM_COLOR_NOTE_KEY = "customColorNote";
+const SET_PIECE_KEY = "setPiece";
+const ADDITIONAL_NOTES_KEY = "additionalNotes";
+
+const KNOWN_MEASUREMENT_LABELS = {
+  waist: "Waist",
+  length: "Length",
+  hips: "Hips",
+  bust: "Bust",
+  sleeveLength: "Sleeve Length",
+  fitLength: "Fit Length",
+};
 
 const getCustomColorNote = (item) =>
   item.customColorNote || item.note || item.measurements?.[CUSTOM_COLOR_NOTE_KEY] || "";
+
+const getAdditionalNotes = (item) =>
+  String(
+    item.additionalNotes || item.measurements?.[ADDITIONAL_NOTES_KEY] || "",
+  ).trim();
+
+const getOrderItemSetPiece = (item) =>
+  String(item.setPiece || item.measurements?.[SET_PIECE_KEY] || "").trim();
 
 const formatMeasurements = (measurements = {}) =>
   Object.entries(measurements)
     .filter(
       ([key, value]) =>
-        key !== CUSTOM_COLOR_NOTE_KEY && key !== "note" && value,
+        key !== CUSTOM_COLOR_NOTE_KEY &&
+        key !== "note" &&
+        key !== SET_PIECE_KEY &&
+        key !== ADDITIONAL_NOTES_KEY &&
+        value,
     )
-    .map(([k, v]) => `${k}: ${v}`)
+    .map(([k, v]) => `${KNOWN_MEASUREMENT_LABELS[k] || k}: ${v}`)
     .join(", ");
 
 const Orders = ({ token }) => {
@@ -76,12 +99,12 @@ const Orders = ({ token }) => {
   }, [token]);
 
   return (
-    <div className="w-full mx-[25%] sm:mx-[28%] py-8">
-      <h3 className="text-3xl font-bold text-red-700 mb-8">Orders</h3>
-      <div className="flex flex-col gap-6">
+    <div className="w-full max-w-6xl mx-auto py-2 sm:py-4">
+      <h3 className="text-2xl sm:text-3xl font-bold text-red-700 mb-6 sm:mb-8">Orders</h3>
+      <div className="flex flex-col gap-4 sm:gap-6">
         {orders.map((order, index) => (
           <div
-            className="bg-white shadow-lg rounded-2xl p-8 border border-gray-100 flex flex-col md:grid md:grid-cols-[0.5fr_2fr_1fr_1fr_1fr] gap-6 items-start"
+            className="bg-white shadow-lg rounded-2xl p-4 sm:p-8 border border-gray-100 flex flex-col md:grid md:grid-cols-[0.5fr_2fr_1fr_1fr_1fr] gap-4 sm:gap-6 items-start"
             key={index}
           >
             <img
@@ -91,29 +114,68 @@ const Orders = ({ token }) => {
             />
             <div>
               <div>
-                {order.items.map((item, idx) => (
-                  <div className="py-1" key={idx}>
-                    <p className="font-semibold">
-                      {item.name} x {item.quantity}{" "}
-                      {item.size && (
-                        <span className="text-gray-500">({item.size})</span>
+                {order.items.map((item, idx) => {
+                  const setPiece = getOrderItemSetPiece(item);
+                  const isFullSet = setPiece.toLowerCase() === "full set";
+                  const itemLineAmount =
+                    Number(item.lineTotal) ||
+                    (Number(item.price) || 0) * (Number(item.quantity) || 1);
+
+                  return (
+                    <div
+                      className="py-1.5 border-b border-gray-100 last:border-b-0"
+                      key={idx}
+                    >
+                      <div className="flex flex-wrap items-center gap-2">
+                        <p className="font-semibold">
+                          {item.name} x {item.quantity}{" "}
+                          {item.size && (
+                            <span className="text-gray-500">({item.size})</span>
+                          )}
+                          {item.color && (
+                            <span className="text-gray-500">
+                              {" "}
+                              - {item.color}
+                            </span>
+                          )}
+                        </p>
+                        {setPiece && (
+                          <span
+                            className={`inline-flex items-center px-2 py-0.5 rounded-full text-xs font-semibold ${
+                              isFullSet
+                                ? "bg-sky-100 text-sky-800 border border-sky-200"
+                                : "bg-amber-100 text-amber-900 border border-amber-300"
+                            }`}
+                          >
+                            {isFullSet ? "Full Set" : `Piece: ${setPiece}`}
+                          </span>
+                        )}
+                        {itemLineAmount > 0 && (
+                          <span className="text-xs font-semibold text-gray-600">
+                            ({currency}
+                            {itemLineAmount.toLocaleString()})
+                          </span>
+                        )}
+                      </div>
+                      {getCustomColorNote(item) && (
+                        <p className="text-xs font-medium text-red-700 mt-0.5">
+                          Custom color note: {getCustomColorNote(item)}
+                        </p>
                       )}
-                      {item.color && (
-                        <span className="text-gray-500"> - {item.color}</span>
+                      {formatMeasurements(item.measurements) && (
+                        <p className="text-xs text-gray-500 mt-0.5">
+                          Measurements: {formatMeasurements(item.measurements)}
+                        </p>
                       )}
-                    </p>
-                    {getCustomColorNote(item) && (
-                      <p className="text-xs font-medium text-red-700">
-                        Custom color note: {getCustomColorNote(item)}
-                      </p>
-                    )}
-                    {formatMeasurements(item.measurements) && (
-                      <p className="text-xs text-gray-500">
-                        Measurements: {formatMeasurements(item.measurements)}
-                      </p>
-                    )}
-                  </div>
-                ))}
+                      {getAdditionalNotes(item) && (
+                        <p className="text-xs text-gray-700 bg-gray-100 rounded px-2 py-1 mt-1 whitespace-pre-wrap">
+                          <span className="font-semibold">Additional notes:</span>{" "}
+                          {getAdditionalNotes(item)}
+                        </p>
+                      )}
+                    </div>
+                  );
+                })}
               </div>
               <div className="mt-3">
                 <div className="flex items-center gap-2 mb-1">

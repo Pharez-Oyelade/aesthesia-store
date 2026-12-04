@@ -36,7 +36,20 @@ const productSchema = new mongoose.Schema({
   },
   section: {
     type: String,
-    required: true,
+    required: function () {
+      return !this.isSingleDrop;
+    },
+    default: "",
+  },
+  sectionId: {
+    type: mongoose.Schema.Types.ObjectId,
+    ref: "Section",
+    default: null,
+    index: true,
+  },
+  isSingleDrop: {
+    type: Boolean,
+    default: false,
   },
   sizes: {
     type: Array,
@@ -82,6 +95,35 @@ const productSchema = new mongoose.Schema({
   fitLength: {
     type: Array,
     required: false,
+    default: [],
+  },
+  customMeasurementsEnabled: {
+    type: Boolean,
+    default: null,
+  },
+  measurementFields: {
+    type: [
+      {
+        name: { type: String, required: true, trim: true },
+        label: { type: String, required: true, trim: true },
+        placeholder: { type: String, default: "", trim: true },
+      },
+    ],
+    default: [],
+  },
+  sellPiecesSeparately: {
+    type: Boolean,
+    default: false,
+  },
+  setPieces: {
+    type: [
+      {
+        name: { type: String, required: true, trim: true },
+        price: { type: Number, required: true, min: 0 },
+        salePrice: { type: Number, default: 0, min: 0 },
+        weight: { type: Number, default: null, min: 0 },
+      },
+    ],
     default: [],
   },
   date: {

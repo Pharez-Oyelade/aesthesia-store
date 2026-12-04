@@ -1,4 +1,4 @@
-import React, { useContext, useState, useEffect } from "react";
+import React, { useContext, useState, useEffect, useMemo } from "react";
 import { BeatLoader } from "react-spinners";
 import FeaturedGrid from "../components/FeaturedGrid";
 import Title from "../components/Title";
@@ -6,8 +6,15 @@ import { shopContext } from "../context/ShopContext";
 import { assets } from "../assets/assets";
 import ProductItem from "../components/ProductItem";
 import SortSelect from "../components/SortSelect";
+import {
+  buildCollectionTree,
+  isProductInCollectionOrSub,
+} from "../utils/collectionHelpers";
+import { scoreProductMatch } from "../utils/searchHelpers";
+import { getProductCardPricing } from "../utils/setPieceHelpers";
 
 const PRODUCTS_PER_PAGE = 20;
+const SINGLE_DROP_FILTER = "__SINGLE_DROP__";
 
 const Collection = () => {
   const { products, search, showSearch, collection } = useContext(shopContext);
@@ -16,6 +23,11 @@ const Collection = () => {
   const [sectionFilter, setSectionFilter] = useState([]);
   const [sortType, setSortType] = useState("relevant");
   const [currentPage, setCurrentPage] = useState(1);
+
+  const { topLevel, byId, childrenByParentId } = useMemo(
+    () => buildCollectionTree(collection),
+    [collection],
+  );
 
   // const [loading, setLoading] = useState(true);
 
@@ -87,31 +99,52 @@ const Collection = () => {
     let filtered = products.slice().reverse();
     if (showSearch && search) {
       filtered = filtered.filter(
-        (item) =>
-          item.name.toLowerCase().includes(search.toLowerCase()) ||
-          item.section.toLowerCase().includes(search.toLowerCase())
+        (item) => scoreProductMatch(item, search, collection) > 0,
       );
     }
     if (sectionFilter.length > 0) {
-      filtered = filtered.filter((item) =>
-        sectionFilter.includes(item.section)
-      );
+      filtered = filtered.filter((item) => {
+        const isDrop = Boolean(item.isSingleDrop || !item.section);
+        if (isDrop) {
+          return sectionFilter.includes(SINGLE_DROP_FILTER);
+        }
+        return sectionFilter.some((selectedId) => {
+          if (selectedId === SINGLE_DROP_FILTER) return false;
+          const targetCol = byId.get(String(selectedId));
+          if (!targetCol) {
+            return (
+              String(item.section || "").toLowerCase() ===
+              String(selectedId).toLowerCase()
+            );
+          }
+          return isProductInCollectionOrSub(item, targetCol, collection);
+        });
+      });
     }
 
     // Sort after filtering
     switch (sortType) {
       case "lowest-highest":
-        filtered.sort((a, b) => a.price - b.price);
+        filtered.sort(
+          (a, b) =>
+            getProductCardPricing(a).lowestOptionPrice -
+            getProductCardPricing(b).lowestOptionPrice,
+        );
         break;
       case "highest-lowest":
-        filtered.sort((a, b) => b.price - a.price);
+        filtered.sort(
+          (a, b) =>
+            getProductCardPricing(b).lowestOptionPrice -
+            getProductCardPricing(a).lowestOptionPrice,
+        );
         break;
       default:
         break;
     }
 
     setFilterProducts(filtered);
-  }, [sectionFilter, search, showSearch, products, sortType]);
+    setCurrentPage(1);
+  }, [sectionFilter, search, showSearch, products, sortType, collection, byId]);
 
   if (!products || products.length === 0) {
     return (
@@ -151,27 +184,65 @@ const Collection = () => {
               COLLECTIONS
             </p>
             <div className="flex flex-col gap-3 text-sm font-light text-gray-700">
-              {collection.map((section, index) => {
-                // support both string and object section representations
-                const displayName =
-                  typeof section === "string" ? section : section?.name || "";
-                const inputId = `section-${index}-${String(displayName).replace(
+              <div className="flex items-center gap-2">
+                <input
+                  type="checkbox"
+                  id="section-single-drop"
+                  value={SINGLE_DROP_FILTER}
+                  checked={sectionFilter.includes(SINGLE_DROP_FILTER)}
+                  onChange={toggleSection}
+                />
+                <label htmlFor="section-single-drop">Single Drops</label>
+              </div>
+              {topLevel.map((parent, index) => {
+                const subcols = childrenByParentId.get(String(parent._id)) || [];
+                const parentId = String(parent._id);
+                const inputId = `section-${index}-${String(parent.name).replace(
                   /\s+/g,
-                  "-"
+                  "-",
                 )}`;
                 return (
-                  <div
-                    key={section?._id ?? index}
-                    className="flex items-center gap-2"
-                  >
-                    <input
-                      type="checkbox"
-                      id={inputId}
-                      value={displayName}
-                      checked={sectionFilter.includes(displayName)}
-                      onChange={toggleSection}
-                    />
-                    <label htmlFor={inputId}>{displayName}</label>
+                  <div key={parent._id ?? index} className="flex flex-col gap-1.5">
+                    <div className="flex items-center gap-2">
+                      <input
+                        type="checkbox"
+                        id={inputId}
+                        value={parentId}
+                        checked={sectionFilter.includes(parentId)}
+                        onChange={toggleSection}
+                      />
+                      <label htmlFor={inputId} className="font-normal">
+                        {parent.name}
+                      </label>
+                    </div>
+                    {subcols.length > 0 && (
+                      <div className="pl-5 flex flex-col gap-1.5 border-l border-gray-200 ml-1.5">
+                        {subcols.map((sub, subIdx) => {
+                          const subId = String(sub._id);
+                          const subInputId = `subsection-${index}-${subIdx}`;
+                          return (
+                            <div
+                              key={sub._id ?? subIdx}
+                              className="flex items-center gap-2"
+                            >
+                              <input
+                                type="checkbox"
+                                id={subInputId}
+                                value={subId}
+                                checked={sectionFilter.includes(subId)}
+                                onChange={toggleSection}
+                              />
+                              <label
+                                htmlFor={subInputId}
+                                className="text-xs text-gray-600"
+                              >
+                                {sub.name}
+                              </label>
+                            </div>
+                          );
+                        })}
+                      </div>
+                    )}
                   </div>
                 );
               })}
@@ -193,7 +264,7 @@ const Collection = () => {
           <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-6">
             {paginatedProducts.map((item, index) => (
               <ProductItem
-                key={index}
+                key={item._id || index}
                 id={item._id}
                 name={item.name}
                 price={item.price}
@@ -203,6 +274,9 @@ const Collection = () => {
                 onSale={item.onSale}
                 soldOut={item.soldOut}
                 salePrice={item.salePrice}
+                sellPiecesSeparately={item.sellPiecesSeparately}
+                setPieces={item.setPieces}
+                isSingleDrop={Boolean(item.isSingleDrop || !item.section)}
               />
             ))}
           </div>

@@ -21,14 +21,22 @@ import { productReviews } from "../../data/productReview";
 import ProductReview from "../components/ProductReview";
 import ProductImageLightbox from "../components/ProductImageLightbox";
 import AddedToCartModal from "../components/AddedToCartModal";
-
-const MEASUREMENT_FIELDS = [
-  { name: "waist", label: "Waist (in)", placeholder: "e.g. 28" },
-  { name: "length", label: "Length (in)", placeholder: "e.g. 42" },
-  { name: "hips", label: "Hips (in)", placeholder: "e.g. 38" },
-  { name: "bust", label: "Bust (in)", placeholder: "e.g. 34" },
-  { name: "sleeveLength", label: "Sleeve Length (in)", placeholder: "e.g. 23" },
-];
+import {
+  getCollectionHierarchyForProduct,
+  getCollectionUrl,
+  isHairCollection,
+} from "../utils/collectionHelpers";
+import {
+  getProductCardPricing,
+  getSetPieceOptions,
+  hasSeparatePieces,
+  resolveProductOptionPricing,
+  SET_PIECE_KEY,
+} from "../utils/setPieceHelpers";
+import {
+  ADDITIONAL_NOTES_KEY,
+  resolveProductMeasurementFields,
+} from "../utils/measurementHelpers";
 
 const HEIGHT_FIT_GUIDE = [
   { label: "Petite", range: "5'0\"–5'5\"" },
@@ -41,6 +49,7 @@ const Product = () => {
   const {
     products,
     productsLoading,
+    collection,
     currency,
     addToCart,
     wishlist,
@@ -60,14 +69,10 @@ const Product = () => {
   const [size, setSize] = useState("");
   const [color, setColor] = useState("");
   const [fitLength, setFitLength] = useState("");
+  const [selectedPiece, setSelectedPiece] = useState("");
   const [quantity, setQuantity] = useState(1);
-  const [measurements, setMeasurements] = useState({
-    waist: "",
-    length: "",
-    hips: "",
-    bust: "",
-    sleeveLength: "",
-  });
+  const [measurements, setMeasurements] = useState({});
+  const [additionalNotes, setAdditionalNotes] = useState("");
   const [showMeasurements, setShowMeasurements] = useState(false);
   const trackedProductId = useRef(null);
   const [displayedReviews, setDisplayedReviews] = useState([]);
@@ -77,6 +82,7 @@ const Product = () => {
   const [missingFieldKey, setMissingFieldKey] = useState("");
   const [addedToCartSummary, setAddedToCartSummary] = useState(null);
 
+  const pieceSectionRef = useRef(null);
   const sizeSectionRef = useRef(null);
   const colorSectionRef = useRef(null);
   const customColorSectionRef = useRef(null);
@@ -186,17 +192,13 @@ const Product = () => {
       setSize("");
       setColor("");
       setFitLength("");
+      setSelectedPiece("");
       setQuantity(1);
       setNote("");
+      setAdditionalNotes("");
       setActiveTab("description");
       setShowMeasurements(false);
-      setMeasurements({
-        waist: "",
-        length: "",
-        hips: "",
-        bust: "",
-        sleeveLength: "",
-      });
+      setMeasurements({});
       setFormError("");
       setMissingFieldKey("");
     } else if (!productsLoading) {
@@ -217,7 +219,8 @@ const Product = () => {
       const filtered = productReviews.filter(
         (review) =>
           review.product === productData.name ||
-          review.product === productData.section,
+          (Boolean(productData.section) &&
+            review.product === productData.section),
       );
       setDisplayedReviews(filtered);
     }
@@ -227,7 +230,24 @@ const Product = () => {
     setMeasurements({ ...measurements, [e.target.name]: e.target.value });
   };
 
-  const requiresMeasurements = productData && productData.section !== "Still Her";
+  const collectionHierarchy = useMemo(
+    () => getCollectionHierarchyForProduct(productData, collection),
+    [productData, collection],
+  );
+  const isHairProduct = useMemo(
+    () => isHairCollection(productData, collection),
+    [productData, collection],
+  );
+  const measurementFields = useMemo(
+    () =>
+      resolveProductMeasurementFields(productData, {
+        isHair: isHairProduct,
+      }),
+    [productData, isHairProduct],
+  );
+  const requiresMeasurements = Boolean(
+    productData && measurementFields.length > 0,
+  );
   const availableSizes = useMemo(
     () =>
       productData?.sizes
@@ -243,9 +263,32 @@ const Product = () => {
     () => (productData?.fitLength ? productData.fitLength : []),
     [productData],
   );
+  const hasPieceOptions = useMemo(
+    () => hasSeparatePieces(productData),
+    [productData],
+  );
+  const pieceOptions = useMemo(
+    () => getSetPieceOptions(productData),
+    [productData],
+  );
+  const cardPricing = useMemo(
+    () => getProductCardPricing(productData),
+    [productData],
+  );
+  const selectedPricing = useMemo(
+    () => resolveProductOptionPricing(productData, selectedPiece),
+    [productData, selectedPiece],
+  );
 
   // Check required selections in top-to-bottom visual order
   const missingOption = useMemo(() => {
+    if (hasPieceOptions && !selectedPiece) {
+      return {
+        key: "setPiece",
+        message: "Please select a set option or piece",
+        ref: pieceSectionRef,
+      };
+    }
     if (availableSizes.length > 0 && !size) {
       return {
         key: "size",
@@ -277,6 +320,8 @@ const Product = () => {
     }
     return null;
   }, [
+    hasPieceOptions,
+    selectedPiece,
     availableSizes.length,
     size,
     availableColors.length,
@@ -296,14 +341,13 @@ const Product = () => {
     return Math.round((sum / displayedReviews.length) * 10) / 10;
   }, [displayedReviews]);
 
-  const enteredMeasurementCount = Object.values(measurements).filter(
-    (v) => String(v).trim() !== "",
+  const enteredMeasurementCount = measurementFields.filter(
+    (field) => String(measurements[field.name] || "").trim() !== "",
   ).length;
 
-  const baseUnitPrice = productData
-    ? Number(productData.onSale ? productData.salePrice : productData.price) ||
-      0
-    : 0;
+  const baseUnitPrice = selectedPricing.unitPrice;
+  const originalBasePrice = selectedPricing.basePrice;
+  const isSelectedOptionOnSale = selectedPricing.isOnSale;
   const plusSizeUnitFee = size && isPlusSize(size) ? PLUS_SIZE_FEE : 0;
   const customColorUnitFee = isCustom ? CUSTOM_COLOR_FEE : 0;
   const totalUnitFees = plusSizeUnitFee + customColorUnitFee;
@@ -336,11 +380,29 @@ const Product = () => {
     setFormError("");
     setMissingFieldKey("");
 
+    const filledMeasurements = {};
+    for (const field of measurementFields) {
+      const val = String(measurements[field.name] || "").trim();
+      if (val) {
+        filledMeasurements[field.name] = val;
+      }
+    }
+
+    const trimmedAdditionalNotes = additionalNotes.trim();
+    const cartMeasurements = {
+      ...filledMeasurements,
+      ...(fitLength ? { fitLength } : {}),
+      ...(hasPieceOptions ? { [SET_PIECE_KEY]: selectedPiece } : {}),
+      ...(trimmedAdditionalNotes
+        ? { [ADDITIONAL_NOTES_KEY]: trimmedAdditionalNotes }
+        : {}),
+    };
+
     addToCart(
       productData._id,
       size,
       color,
-      { ...measurements, fitLength },
+      cartMeasurements,
       quantity,
       note,
     );
@@ -348,15 +410,20 @@ const Product = () => {
       size,
       color,
       fitLength,
+      setPiece: hasPieceOptions ? selectedPiece : undefined,
     });
-    trackAddToCartTT(productData, quantity);
+    trackAddToCartTT(productData, quantity, {
+      setPiece: hasPieceOptions ? selectedPiece : undefined,
+    });
 
     setAddedToCartSummary({
       name: productData.name,
       imageUrl: image,
+      setPiece: hasPieceOptions ? selectedPiece : "",
       size,
       color,
       note: isCustom ? note.trim() : "",
+      additionalNotes: trimmedAdditionalNotes,
       fitLength,
       quantity,
       lineTotal: lineTotalPrice,
@@ -439,15 +506,46 @@ const Product = () => {
             >
               Collections
             </Link>
-            {productData.section && (
+            {productData.isSingleDrop || !productData.section ? (
               <>
                 <span aria-hidden="true">/</span>
                 <Link
-                  to={`/collection/${encodeURIComponent(productData.section.toLowerCase())}`}
+                  to="/single-drops"
                   className="hover:text-[#691110] transition-colors"
                 >
-                  {productData.section}
+                  Single Drops
                 </Link>
+              </>
+            ) : (
+              <>
+                {collectionHierarchy.parent && (
+                  <>
+                    <span aria-hidden="true">/</span>
+                    <Link
+                      to={getCollectionUrl(
+                        collectionHierarchy.parent,
+                        collection,
+                      )}
+                      className="hover:text-[#691110] transition-colors"
+                    >
+                      {collectionHierarchy.parent.name}
+                    </Link>
+                  </>
+                )}
+                {collectionHierarchy.subcollection && (
+                  <>
+                    <span aria-hidden="true">/</span>
+                    <Link
+                      to={getCollectionUrl(
+                        collectionHierarchy.subcollection,
+                        collection,
+                      )}
+                      className="hover:text-[#691110] transition-colors"
+                    >
+                      {collectionHierarchy.subcollection.name}
+                    </Link>
+                  </>
+                )}
               </>
             )}
             <span aria-hidden="true">/</span>
@@ -518,6 +616,11 @@ const Product = () => {
             {/* Product Details & Purchasing Flow */}
             <div className="flex-1 flex flex-col gap-6 justify-between">
               <div>
+                {(productData.isSingleDrop || !productData.section) && (
+                  <span className="inline-block mb-2 px-3 py-1 rounded-full bg-amber-100 text-amber-900 text-xs font-bold uppercase tracking-wider">
+                    Single Drop
+                  </span>
+                )}
                 <h1 className="font-bold text-2xl sm:text-3xl md:text-4xl text-gray-900 mb-1.5">
                   {productData.name}
                 </h1>
@@ -597,11 +700,23 @@ const Product = () => {
                 {/* Price */}
                 <div className="mb-4">
                   <div className="text-2xl sm:text-3xl font-semibold text-[#691110] flex items-center flex-wrap gap-2">
-                    {productData.onSale ? (
+                    {hasPieceOptions && !selectedPiece && cardPricing.showFromPrefix ? (
+                      <div className="flex items-center flex-wrap gap-2">
+                        <span className="flex items-center">
+                          From {currency}
+                          {convertPrice(cardPricing.lowestOptionPrice + totalUnitFees)}
+                        </span>
+                        {productData.onSale && (
+                          <span className="bg-red-500 text-white px-2 py-0.5 rounded text-xs font-bold">
+                            Sale
+                          </span>
+                        )}
+                      </div>
+                    ) : isSelectedOptionOnSale ? (
                       <p className="flex flex-wrap items-center">
                         <span className="flex items-center line-through text-gray-400 mr-3 text-xl">
                           {currency}
-                          {convertPrice(productData.price)}
+                          {convertPrice(originalBasePrice)}
                         </span>
                         <span className="flex items-center text-red-600">
                           {currency}
@@ -618,10 +733,18 @@ const Product = () => {
                       </div>
                     )}
                   </div>
+                  {hasPieceOptions && !selectedPiece && (
+                    <p className="mt-1 text-xs sm:text-sm text-gray-500">
+                      Full Set: {currency}
+                      {convertPrice(cardPricing.fullSetEffectivePrice)} · Choose
+                      an option below to see exact pricing
+                    </p>
+                  )}
                   {totalUnitFees > 0 && (
                     <p className="mt-1 text-xs sm:text-sm text-gray-600 flex flex-wrap items-center gap-x-1.5">
                       <span>
-                        Base: {currency}
+                        {selectedPiece ? `${selectedPiece}: ` : "Base: "}
+                        {currency}
                         {convertPrice(baseUnitPrice)}
                       </span>
                       {plusSizeUnitFee > 0 && (
@@ -664,6 +787,82 @@ const Product = () => {
 
                 {/* Purchase Form */}
                 <form onSubmit={handleAddToCart} className="flex flex-col gap-5">
+                  {/* Set Piece Selection */}
+                  {hasPieceOptions && (
+                    <div
+                      ref={pieceSectionRef}
+                      role="group"
+                      aria-labelledby="select-piece-label"
+                      className={`scroll-mt-36 rounded-xl transition-all duration-200 ${
+                        missingFieldKey === "setPiece"
+                          ? "ring-2 ring-red-400 bg-red-50/50 p-3 -mx-3"
+                          : ""
+                      }`}
+                    >
+                      <p
+                        id="select-piece-label"
+                        className="font-medium text-gray-900 mb-2"
+                      >
+                        Select Option
+                        {selectedPiece && (
+                          <span className="ml-2 text-sm font-semibold text-[#691110]">
+                            — {selectedPiece}
+                          </span>
+                        )}
+                      </p>
+                      <div className="flex gap-2.5 flex-wrap">
+                        {pieceOptions.map((opt) => (
+                          <button
+                            type="button"
+                            key={opt.name}
+                            aria-pressed={opt.name === selectedPiece}
+                            disabled={productData.soldOut}
+                            onClick={() => {
+                              setSelectedPiece(opt.name);
+                              if (missingFieldKey === "setPiece") {
+                                setMissingFieldKey("");
+                              }
+                              setFormError("");
+                            }}
+                            className={`px-4 py-2.5 rounded-lg border-2 transition-all duration-200 text-left focus:outline-none focus-visible:ring-2 focus-visible:ring-[#691110] cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed ${
+                              opt.name === selectedPiece
+                                ? "border-[#691110] bg-red-50 text-[#691110]"
+                                : "border-gray-300 bg-white text-gray-700 hover:bg-gray-50 hover:border-gray-400"
+                            }`}
+                          >
+                            <span className="block font-semibold text-sm">
+                              {opt.name}
+                            </span>
+                            <span className="mt-0.5 flex items-center gap-1.5 text-xs">
+                              {opt.isOnSale && (
+                                <span className="line-through text-gray-400">
+                                  {currency}
+                                  {convertPrice(opt.basePrice)}
+                                </span>
+                              )}
+                              <span
+                                className={
+                                  opt.name === selectedPiece
+                                    ? "font-bold text-[#691110]"
+                                    : "font-medium text-gray-600"
+                                }
+                              >
+                                {currency}
+                                {convertPrice(opt.unitPrice)}
+                              </span>
+                            </span>
+                          </button>
+                        ))}
+                      </div>
+                      {missingFieldKey === "setPiece" && (
+                        <p className="text-xs font-medium text-red-600 mt-2">
+                          Please select the full set or an individual piece to
+                          continue.
+                        </p>
+                      )}
+                    </div>
+                  )}
+
                   {/* Size Selection */}
                   {availableSizes.length > 0 && (
                     <div
@@ -981,7 +1180,7 @@ const Product = () => {
                           </div>
 
                           <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
-                            {MEASUREMENT_FIELDS.map((field) => (
+                            {measurementFields.map((field) => (
                               <div key={field.name}>
                                 <label
                                   htmlFor={`measurement-${field.name}`}
@@ -991,17 +1190,14 @@ const Product = () => {
                                 </label>
                                 <input
                                   id={`measurement-${field.name}`}
-                                  type="number"
-                                  step="any"
+                                  type="text"
                                   inputMode="decimal"
                                   name={field.name}
                                   disabled={productData.soldOut}
-                                  value={measurements[field.name]}
+                                  value={measurements[field.name] || ""}
                                   onChange={handleMeasurementChange}
-                                  onWheel={(e) => e.currentTarget.blur()}
-                                  placeholder={field.placeholder}
+                                  placeholder={field.placeholder || "Enter value"}
                                   className="w-full border border-gray-300 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-red-200 focus:border-[#691110] disabled:opacity-50"
-                                  min={0}
                                 />
                               </div>
                             ))}
@@ -1010,6 +1206,26 @@ const Product = () => {
                       )}
                     </div>
                   )}
+
+                  {/* Additional Notes */}
+                  <div>
+                    <label
+                      htmlFor="additional-notes"
+                      className="block font-medium text-gray-900 mb-1.5"
+                    >
+                      Additional Notes (Optional)
+                    </label>
+                    <textarea
+                      id="additional-notes"
+                      name="additionalNotes"
+                      rows={3}
+                      disabled={productData.soldOut}
+                      value={additionalNotes}
+                      onChange={(e) => setAdditionalNotes(e.target.value)}
+                      placeholder="Add any extra sizing details, styling requests, or special instructions..."
+                      className="w-full border border-gray-300 rounded-xl px-3.5 py-2.5 text-sm text-gray-800 focus:outline-none focus:ring-2 focus:ring-red-200 focus:border-[#691110] disabled:opacity-50 disabled:cursor-not-allowed resize-y"
+                    />
+                  </div>
 
                   {/* Quantity Controls */}
                   <div className="flex items-center gap-4">
@@ -1193,7 +1409,7 @@ const Product = () => {
                     <p className="font-medium">
                       {productData.preorder && !productData.soldOut
                         ? "Preorder: ships once item becomes available"
-                        : productData.section !== "Still Her"
+                        : !isHairProduct
                           ? "7-10 working days production time"
                           : "Delivery in 3-5 working days"}
                     </p>
@@ -1265,6 +1481,8 @@ const Product = () => {
         <div className="max-w-6xl mx-auto px-4 mt-12 pb-32 md:pb-0">
           <RelatedProducts
             section={productData.section}
+            sectionId={productData.sectionId}
+            isSingleDrop={Boolean(productData.isSingleDrop || !productData.section)}
             currentProductId={productData._id}
           />
         </div>

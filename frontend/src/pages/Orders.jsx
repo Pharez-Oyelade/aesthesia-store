@@ -2,6 +2,11 @@ import React, { useEffect, useState, useContext } from "react";
 import { useNavigate } from "react-router-dom";
 import { shopContext } from "../context/ShopContext";
 import axios from "axios";
+import {
+  extractDisplayMeasurements,
+  getOrderItemAdditionalNotes,
+  getOrderItemCustomColorNote,
+} from "../utils/measurementHelpers";
 
 const statusColors = {
   pending: "bg-yellow-100 text-yellow-800",
@@ -19,18 +24,14 @@ function formatDate(date) {
   return `${day}/${month}/${year}`;
 }
 
-const CUSTOM_COLOR_NOTE_KEY = "customColorNote";
+const SET_PIECE_KEY = "setPiece";
 
-const getCustomColorNote = (item) =>
-  item.customColorNote || item.note || item.measurements?.[CUSTOM_COLOR_NOTE_KEY] || "";
+const getOrderItemSetPiece = (item) =>
+  String(item.setPiece || item.measurements?.[SET_PIECE_KEY] || "").trim();
 
 const formatMeasurements = (measurements = {}) =>
-  Object.entries(measurements)
-    .filter(
-      ([key, value]) =>
-        key !== CUSTOM_COLOR_NOTE_KEY && key !== "note" && value,
-    )
-    .map(([k, v]) => `${k}: ${v}`)
+  extractDisplayMeasurements(measurements)
+    .map(({ label, value }) => `${label}: ${value}`)
     .join(", ");
 
 const Orders = () => {
@@ -175,10 +176,15 @@ const Orders = () => {
             </div>
             <div className="flex-1 flex flex-col justify-between">
               <div>
-                <div className="flex items-center gap-2 mb-1">
+                <div className="flex items-center flex-wrap gap-2 mb-1">
                   <span className="text-lg font-semibold">{item.name}</span>
+                  {getOrderItemSetPiece(item) && (
+                    <span className="px-2 py-0.5 bg-red-50 text-[#691110] border border-red-200 text-xs font-semibold rounded">
+                      {getOrderItemSetPiece(item)}
+                    </span>
+                  )}
                   {item.size && (
-                    <span className="ml-2 px-2 py-0.5 bg-gray-100 text-xs rounded">
+                    <span className="px-2 py-0.5 bg-gray-100 text-xs rounded">
                       Size: {item.size}
                     </span>
                   )}
@@ -191,14 +197,20 @@ const Orders = () => {
                     Color: {item.color}
                   </div>
                 )}
-                {getCustomColorNote(item) && (
+                {getOrderItemCustomColorNote(item) && (
                   <div className="text-xs text-red-700 mb-2">
-                    Custom color note: {getCustomColorNote(item)}
+                    Custom color note: {getOrderItemCustomColorNote(item)}
                   </div>
                 )}
                 {formatMeasurements(item.measurements) && (
                   <div className="text-xs text-gray-400 mb-2">
                     Measurements: {formatMeasurements(item.measurements)}
+                  </div>
+                )}
+                {getOrderItemAdditionalNotes(item) && (
+                  <div className="text-xs text-gray-600 bg-gray-50 border border-gray-200 rounded px-2.5 py-1.5 mb-2 whitespace-pre-wrap">
+                    <span className="font-medium text-gray-800">Notes:</span>{" "}
+                    {getOrderItemAdditionalNotes(item)}
                   </div>
                 )}
                 <div className="flex items-center gap-2 sm:gap-4 mt-2">

@@ -5,6 +5,14 @@ import { Link } from "react-router-dom";
 import CartTotal from "../components/CartTotal";
 import { trackInitiateCheckout } from "../utils/metaPixel";
 import { trackInitiateCheckout as trackInitiateCheckoutTT } from "../utils/tiktokPixel";
+import {
+  resolveProductOptionPricing,
+  SET_PIECE_KEY,
+} from "../utils/setPieceHelpers";
+import {
+  ADDITIONAL_NOTES_KEY,
+  formatMeasurementLabel,
+} from "../utils/measurementHelpers";
 
 // parse measurements key
 const parseMeasurements = (mKey) => {
@@ -20,6 +28,7 @@ const Cart = () => {
     token,
     cartItems,
     products,
+    productsLoading,
     currency,
     updateQuantity,
     navigate,
@@ -38,6 +47,8 @@ const Cart = () => {
   // Flatten cartItems into an array
   const cartData = [];
   for (const itemId in cartItems) {
+    const product = products.find((p) => p._id === itemId);
+    if (!productsLoading && !product) continue;
     for (const size in cartItems[itemId]) {
       for (const colorKey in cartItems[itemId][size]) {
         for (const mKey in cartItems[itemId][size][colorKey]) {
@@ -45,6 +56,8 @@ const Cart = () => {
             const cartMeasurements = parseMeasurements(mKey);
             const {
               [CUSTOM_COLOR_NOTE_KEY]: customColorNote,
+              [SET_PIECE_KEY]: setPiece,
+              [ADDITIONAL_NOTES_KEY]: additionalNotes,
               note,
               ...measurements
             } = cartMeasurements;
@@ -52,6 +65,8 @@ const Cart = () => {
               _id: itemId,
               size,
               color: colorKey === "no-color" ? "" : colorKey,
+              setPiece: setPiece || "",
+              additionalNotes: additionalNotes || "",
               measurements,
               cartMeasurements,
               customColorNote: customColorNote || note || "",
@@ -94,7 +109,10 @@ const Cart = () => {
           if (!product) return null;
           const cartKey = item._id + item.size + item.color + item.mKey;
           const mainImage = selectedImages[cartKey] || product.image[0].url;
-          const basePrice = product.onSale ? product.salePrice : product.price;
+          const { unitPrice: basePrice } = resolveProductOptionPricing(
+            product,
+            item.setPiece,
+          );
           const plusSizeFee = isPlusSize(item.size) ? PLUS_SIZE_FEE : 0;
           const customColorFee = isCustomColor(item.color)
             ? CUSTOM_COLOR_FEE
@@ -115,7 +133,14 @@ const Cart = () => {
               </div>
               <div className="flex-1">
                 <h3 className="font-medium text-lg">{product.name}</h3>
-                <p className="text-sm text-gray-500">Size: {item.size}</p>
+                {item.setPiece && (
+                  <p className="text-sm font-medium text-[#691110]">
+                    Option: {item.setPiece}
+                  </p>
+                )}
+                {item.size && (
+                  <p className="text-sm text-gray-500">Size: {item.size}</p>
+                )}
                 {item.color && (
                   <p className="text-sm text-gray-500">
                     Color: {item.color}
@@ -131,10 +156,16 @@ const Cart = () => {
                     .filter(([, value]) => value)
                     .map(([key, value]) => (
                       <span key={key} className="bg-gray-100 px-2 py-1 rounded">
-                        {key.charAt(0).toUpperCase() + key.slice(1)}: {value}
+                        {formatMeasurementLabel(key)}: {value}
                       </span>
                     ))}
                 </div>
+                {item.additionalNotes && (
+                  <p className="text-xs text-gray-600 bg-gray-50 border border-gray-200 rounded px-2.5 py-1.5 mt-2 whitespace-pre-wrap">
+                    <span className="font-medium text-gray-800">Notes:</span>{" "}
+                    {item.additionalNotes}
+                  </p>
+                )}
                 <p className="text-md text-gray-500 flex items-center gap-1 mt-2">
                   Price: {formatPrice(itemTotal)}
                 </p>

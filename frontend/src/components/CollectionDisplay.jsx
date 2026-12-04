@@ -12,7 +12,8 @@ const CollectionDisplay = ({ section }) => {
 
   // Filter products by section
   const filteredProducts = products.filter(
-    (product) => product.section === section
+    (product) =>
+      Boolean(section) && !product.isSingleDrop && product.section === section
   );
 
   // Pagination logic
@@ -42,6 +43,8 @@ const CollectionDisplay = ({ section }) => {
                 preorder={product.preorder}
                 onSale={product.onSale}
                 salePrice={product.salePrice}
+                sellPiecesSeparately={product.sellPiecesSeparately}
+                setPieces={product.setPieces}
               />
             ))}
           </div>

@@ -1,7 +1,7 @@
 import mongoose from "mongoose";
 
 const DB =
-  process.env.NODE_ENV === "development" ? "staging" : "store-recreate";
+  process.env.NODE_ENV === "development" ? "store-recreate" : "store-recreate";
 
 const connectDB = async () => {
   mongoose.connection.on("connected", () => {

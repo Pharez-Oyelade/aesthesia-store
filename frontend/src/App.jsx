@@ -20,7 +20,6 @@ const Product = lazy(() => import("./pages/Product"));
 const Login = lazy(() => import("./pages/Login"));
 const Cart = lazy(() => import("./pages/Cart"));
 const Clothings = lazy(() => import("./pages/Clothings"));
-const Wigs = lazy(() => import("./pages/Wigs"));
 const RereCollection = lazy(() => import("./pages/RereCollection"));
 const Jewelry = lazy(() => import("./pages/Jewelry"));
 const Wishlist = lazy(() => import("./pages/Wishlist"));
@@ -34,6 +33,7 @@ const CollectionPage = lazy(() => import("./pages/CollectionPage"));
 const ShippingPolicy = lazy(() => import("./pages/ShippingPolicy"));
 const PromoPage = lazy(() => import("./pages/PromoPage"));
 const ChannelPage = lazy(() => import("./pages/ChannelPage"));
+const SingleDrops = lazy(() => import("./pages/SingleDrops"));
 
 // Loading component for fallback
 const LoadingFallback = () => (
@@ -46,7 +46,6 @@ const App = () => {
   const { pathname } = useLocation();
   const isHome = pathname === "/";
   const isClothing = pathname === "/clothing";
-  const isWig = pathname === "/wigs";
   const isRere = pathname === "/rere-collection";
   const isJewelry = pathname === "/jewelry";
   const isPromo = pathname.startsWith("/promo");
@@ -94,11 +93,10 @@ const App = () => {
         <Navbar />
         <SearchBar />
         <MetaPageTracker />
-        {isHome || isClothing || isWig || isRere || isJewelry || isPromo || isChannel ? (
+        {isHome || isClothing || isRere || isJewelry || isPromo || isChannel ? (
           <Routes>
             <Route path="/" element={<Home />} />
             <Route path="/clothing" element={<Clothings />} />
-            <Route path="/wigs" element={<Wigs />} />
             <Route path="/rere-collection" element={<RereCollection />} />
             <Route path="/jewelry" element={<Jewelry />} />
             <Route path="/promo/:campaignId" element={<PromoPage />} />
@@ -108,11 +106,16 @@ const App = () => {
           <div className="px-4 sm:px-[5vw] md:px-[7vw] lg:px-[9vw] mt-20 pt-10">
             <Routes>
               <Route path="/collection" element={<Collection />} />
+              <Route path="/single-drops" element={<SingleDrops />} />
               <Route path="/about" element={<About />} />
               <Route path="/contact" element={<Contact />} />
               <Route path="/product/:productId" element={<Product />} />
               <Route
                 path="/collection/:sectionName"
+                element={<CollectionPage />}
+              />
+              <Route
+                path="/collection/:sectionName/:subSectionName"
                 element={<CollectionPage />}
               />
               <Route path="/login" element={<Login />} />

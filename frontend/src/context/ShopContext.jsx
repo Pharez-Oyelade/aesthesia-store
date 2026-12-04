@@ -1,4 +1,4 @@
-import { createContext, useEffect, useState } from "react";
+import { createContext, useEffect, useMemo, useState } from "react";
 import { TbCurrencyNaira } from "react-icons/tb";
 import { toast } from "react-toastify";
 import { useRef } from "react";
@@ -8,12 +8,23 @@ import api from "../utils/axiosConfig";
 import authService from "../services/authService";
 import { isDiscountWaitlistEnabled } from "../config/features";
 import { updateMetaAdvancedMatching } from "../utils/metaPixel";
+import {
+  filterVisibleCollections,
+  filterVisibleProducts,
+} from "../utils/collectionHelpers";
 
 import {
   calculateCartWeight,
   calculateInternationalShipping,
   isInternationalOrder,
 } from "../services/shippingService";
+import {
+  FULL_SET_LABEL,
+  parseMeasurementsSafe,
+  resolveProductOptionPricing,
+  SET_PIECE_KEY,
+} from "../utils/setPieceHelpers";
+import { ADDITIONAL_NOTES_KEY } from "../utils/measurementHelpers";
 
 export const shopContext = createContext();
 
@@ -198,9 +209,22 @@ const ShopContextProvider = (props) => {
   const [showSearch, setShowSearch] = useState(false);
   const [cartItems, setCartItems] = useState({});
   const [wishlist, setWishlist] = useState([]);
-  const [products, setProducts] = useState([]);
-  const [productsLoading, setProductsLoading] = useState(true);
-  const [collection, setCollection] = useState([]);
+  const [rawProducts, setRawProducts] = useState([]);
+  const [rawProductsLoading, setRawProductsLoading] = useState(true);
+  const [rawCollection, setRawCollection] = useState([]);
+  const [collectionsLoading, setCollectionsLoading] = useState(true);
+  const collection = useMemo(
+    () => filterVisibleCollections(rawCollection),
+    [rawCollection],
+  );
+  const products = useMemo(
+    () =>
+      collectionsLoading
+        ? []
+        : filterVisibleProducts(rawProducts, rawCollection),
+    [rawProducts, rawCollection, collectionsLoading],
+  );
+  const productsLoading = rawProductsLoading || collectionsLoading;
   const [token, setToken] = useState("");
   const [userData, setUserData] = useState({ name: "", email: "" });
   const navigate = useNavigate();
@@ -295,7 +319,8 @@ const ShopContextProvider = (props) => {
   const getPlusSizeFee = () => {
     let totalFee = 0;
     for (const items in cartItems) {
-      let itemInfo = products.find((product) => product._id === items);
+      const itemInfo = products.find((product) => product._id === items);
+      if (!itemInfo) continue;
       for (const size in cartItems[items]) {
         if (isPlusSize(size)) {
           for (const colorKey in cartItems[items][size]) {
@@ -317,6 +342,8 @@ const ShopContextProvider = (props) => {
   const getCustomColorFee = () => {
     let totalFee = 0;
     for (const items in cartItems) {
+      const itemInfo = products.find((product) => product._id === items);
+      if (!itemInfo) continue;
       for (const size in cartItems[items]) {
         for (const colorKey in cartItems[items][size]) {
           if (!isCustomColor(colorKey)) continue;
@@ -581,7 +608,11 @@ const ShopContextProvider = (props) => {
 
   const getCartCount = () => {
     let totalCount = 0;
+    const visibleProductIds = !productsLoading
+      ? new Set(products.map((product) => String(product._id)))
+      : null;
     for (const items in cartItems) {
+      if (visibleProductIds && !visibleProductIds.has(String(items))) continue;
       for (const size in cartItems[items]) {
         for (const colorKey in cartItems[items][size]) {
           for (const mKey in cartItems[items][size][colorKey]) {
@@ -655,14 +686,20 @@ const ShopContextProvider = (props) => {
     let totalAmount = 0;
     for (const items in cartItems) {
       let itemInfo = products.find((product) => product._id === items);
+      if (!itemInfo) continue;
       for (const size in cartItems[items]) {
         for (const colorKey in cartItems[items][size]) {
           for (const mKey in cartItems[items][size][colorKey]) {
             try {
-              if (cartItems[items][size][colorKey][mKey] > 0) {
-                totalAmount += itemInfo.onSale
-                  ? itemInfo.salePrice * cartItems[items][size][colorKey][mKey]
-                  : itemInfo.price * cartItems[items][size][colorKey][mKey];
+              const quantity = cartItems[items][size][colorKey][mKey];
+              if (quantity > 0) {
+                const parsedMeasurements = parseMeasurementsSafe(mKey);
+                const setPiece = parsedMeasurements[SET_PIECE_KEY] || "";
+                const { unitPrice } = resolveProductOptionPricing(
+                  itemInfo,
+                  setPiece,
+                );
+                totalAmount += unitPrice * quantity;
               }
             } catch (error) {}
           }
@@ -713,11 +750,11 @@ const ShopContextProvider = (props) => {
   };
 
   const getProductsData = async () => {
-    setProductsLoading(true);
+    setRawProductsLoading(true);
     try {
       const response = await axios.get(backendUrl + "/api/product/list");
       if (response.data.success) {
-        setProducts(response.data.products);
+        setRawProducts(response.data.products || []);
       } else {
         toast.error(response.data.message);
       }
@@ -725,23 +762,26 @@ const ShopContextProvider = (props) => {
       console.log(error);
       toast.error(error.message);
     } finally {
-      setProductsLoading(false);
+      setRawProductsLoading(false);
     }
   };
 
   const getCollectionData = async () => {
+    setCollectionsLoading(true);
     try {
       const response = await axios.get(backendUrl + "/api/section/list");
       if (response.data.success) {
         const sectionsData =
           response.data.categories ?? response.data.sections ?? [];
-        setCollection(Array.isArray(sectionsData) ? sectionsData : []);
+        setRawCollection(Array.isArray(sectionsData) ? sectionsData : []);
       } else {
         toast.error(response.data.message);
       }
     } catch (error) {
       console.log(error);
       toast.error(error.message);
+    } finally {
+      setCollectionsLoading(false);
     }
   };
 
@@ -945,15 +985,12 @@ const ShopContextProvider = (props) => {
   // }, []);
 
   useEffect(() => {
-    // 1. Fetch products immediately (critical for rendering)
+    // Fetch products and collections together so hidden hair collections/subcollections
+    // are filtered before products are exposed to the UI.
     getProductsData();
+    getCollectionData();
 
-    // 2. Defer collection data loading
-    const timer1 = setTimeout(() => {
-      getCollectionData();
-    }, 500);
-
-    // 3. Defer auth and user data loading
+    // Defer auth and user data loading
     const timer2 = setTimeout(() => {
       const { token: storedToken } = authService.getTokens();
 
@@ -996,7 +1033,6 @@ const ShopContextProvider = (props) => {
     }, 1000);
 
     return () => {
-      clearTimeout(timer1);
       clearTimeout(timer2);
     };
   }, [backendUrl]);
@@ -1026,6 +1062,7 @@ const ShopContextProvider = (props) => {
     products,
     productsLoading,
     collection,
+    collectionsLoading,
     // currency,
     currency: currencySymbols[currencyCode],
     currencyCode,
@@ -1083,6 +1120,9 @@ const ShopContextProvider = (props) => {
     CUSTOM_COLOR_OPTION,
     CUSTOM_COLOR_FEE,
     CUSTOM_COLOR_NOTE_KEY,
+    ADDITIONAL_NOTES_KEY,
+    SET_PIECE_KEY,
+    FULL_SET_LABEL,
     isCustomColor,
     subscribeToWaitlist,
     isDiscountWaitlistEnabled,

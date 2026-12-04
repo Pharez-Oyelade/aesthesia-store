@@ -1,7 +1,12 @@
 import mongoose from "mongoose";
 import productModel from "../models/productModel.js";
+import sectionModel from "../models/sectionModel.js";
 import subscriberModel from "../models/subscriberModel.js";
 import campaignModel from "../models/campaignModel.js";
+import {
+  getOrderItemSetPiece,
+  resolveProductOptionPricing,
+} from "../utils/setPieceHelpers.js";
 
 const normalizeText = (value = "") => value.toString().trim().toLowerCase();
 
@@ -42,12 +47,9 @@ const getLineQuantity = (item) => {
   return Number.isFinite(quantity) && quantity > 0 ? quantity : 0;
 };
 
-const getProductPrice = (product) => {
-  if (product?.onSale && Number(product?.salePrice) > 0) {
-    return Number(product.salePrice);
-  }
-
-  return Number(product?.price) || 0;
+const getProductPrice = (product, line = null) => {
+  const setPiece = getOrderItemSetPiece(line);
+  return resolveProductOptionPricing(product, setPiece).unitPrice;
 };
 
 export const isCampaignDiscountActive = (campaign, now = new Date()) => {
@@ -117,6 +119,27 @@ export const calculateDiscountBaseFromItems = async (items = [], campaign) => {
     ? campaign.eligibleProducts.map(String)
     : [];
 
+  // Load section hierarchy when collection scope is active so parent collections match their subcollections
+  let sectionsById = new Map();
+  let topLevelByName = new Map();
+  let anyByName = new Map();
+  if (discountScope === "collection" && normalizedCollections.length > 0) {
+    const sections = await sectionModel
+      .find({})
+      .select("_id name parentSection")
+      .lean();
+    for (const sec of sections) {
+      sectionsById.set(String(sec._id), sec);
+      const lower = normalizeText(sec.name);
+      if (!sec.parentSection && !topLevelByName.has(lower)) {
+        topLevelByName.set(lower, sec);
+      }
+      if (!anyByName.has(lower)) {
+        anyByName.set(lower, sec);
+      }
+    }
+  }
+
   let cartSubtotal = 0;
   let eligibleSubtotal = 0;
   let eligibleItemCount = 0;
@@ -128,14 +151,33 @@ export const calculateDiscountBaseFromItems = async (items = [], campaign) => {
 
     if (!product || quantity <= 0) continue;
 
-    const lineTotal = getProductPrice(product) * quantity;
+    const lineTotal = getProductPrice(product, line) * quantity;
     cartSubtotal += lineTotal;
 
     const productCollection = normalizeText(product.section);
+    let matchesCollection = false;
+    if (
+      discountScope === "collection" &&
+      !product.isSingleDrop &&
+      Boolean(productCollection)
+    ) {
+      const matchedSection =
+        (product.sectionId && sectionsById.get(String(product.sectionId))) ||
+        topLevelByName.get(productCollection) ||
+        anyByName.get(productCollection);
+      const parentSection =
+        matchedSection?.parentSection &&
+        sectionsById.get(String(matchedSection.parentSection));
+
+      matchesCollection =
+        normalizedCollections.includes(productCollection) ||
+        (Boolean(parentSection) &&
+          normalizedCollections.includes(normalizeText(parentSection.name)));
+    }
+
     const isEligible =
       discountScope === "all" ||
-      (discountScope === "collection" &&
-        normalizedCollections.includes(productCollection)) ||
+      matchesCollection ||
       (discountScope === "product" &&
         eligibleProducts.includes(String(productId)));
 

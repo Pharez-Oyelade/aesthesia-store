@@ -9,7 +9,6 @@ import Title from "../components/Title";
 import PromotionBanner from "../components/PromotionBanner";
 import Reviews from "../components/Reviews";
 import { assets } from "../assets/assets";
-import HairSection from "../components/Hair";
 
 const Home = () => {
   return (
@@ -39,7 +38,6 @@ const Home = () => {
       </div>
 
       <NewProducts />
-      <HairSection />
 
       <Policy />
 
