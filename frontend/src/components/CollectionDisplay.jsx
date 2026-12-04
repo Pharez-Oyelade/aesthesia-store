@@ -43,6 +43,8 @@ const CollectionDisplay = ({ section }) => {
                 preorder={product.preorder}
                 onSale={product.onSale}
                 salePrice={product.salePrice}
+                sellPiecesSeparately={product.sellPiecesSeparately}
+                setPieces={product.setPieces}
               />
             ))}
           </div>

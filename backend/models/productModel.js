@@ -97,6 +97,21 @@ const productSchema = new mongoose.Schema({
     required: false,
     default: [],
   },
+  sellPiecesSeparately: {
+    type: Boolean,
+    default: false,
+  },
+  setPieces: {
+    type: [
+      {
+        name: { type: String, required: true, trim: true },
+        price: { type: Number, required: true, min: 0 },
+        salePrice: { type: Number, default: 0, min: 0 },
+        weight: { type: Number, default: null, min: 0 },
+      },
+    ],
+    default: [],
+  },
   date: {
     type: Number,
     required: true,

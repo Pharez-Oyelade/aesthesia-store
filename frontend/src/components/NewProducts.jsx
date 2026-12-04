@@ -55,6 +55,8 @@ const NewProducts = () => {
               preorder={lp.preorder}
               onSale={lp.onSale}
               salePrice={lp.salePrice}
+              sellPiecesSeparately={lp.sellPiecesSeparately}
+              setPieces={lp.setPieces}
               isSingleDrop={Boolean(lp.isSingleDrop || !lp.section)}
             />
           ))}

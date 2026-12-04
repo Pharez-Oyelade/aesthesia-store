@@ -26,6 +26,13 @@ import {
   getCollectionUrl,
   isHairCollection,
 } from "../utils/collectionHelpers";
+import {
+  getProductCardPricing,
+  getSetPieceOptions,
+  hasSeparatePieces,
+  resolveProductOptionPricing,
+  SET_PIECE_KEY,
+} from "../utils/setPieceHelpers";
 
 const MEASUREMENT_FIELDS = [
   { name: "waist", label: "Waist (in)", placeholder: "e.g. 28" },
@@ -66,6 +73,7 @@ const Product = () => {
   const [size, setSize] = useState("");
   const [color, setColor] = useState("");
   const [fitLength, setFitLength] = useState("");
+  const [selectedPiece, setSelectedPiece] = useState("");
   const [quantity, setQuantity] = useState(1);
   const [measurements, setMeasurements] = useState({
     waist: "",
@@ -83,6 +91,7 @@ const Product = () => {
   const [missingFieldKey, setMissingFieldKey] = useState("");
   const [addedToCartSummary, setAddedToCartSummary] = useState(null);
 
+  const pieceSectionRef = useRef(null);
   const sizeSectionRef = useRef(null);
   const colorSectionRef = useRef(null);
   const customColorSectionRef = useRef(null);
@@ -192,6 +201,7 @@ const Product = () => {
       setSize("");
       setColor("");
       setFitLength("");
+      setSelectedPiece("");
       setQuantity(1);
       setNote("");
       setActiveTab("description");
@@ -258,9 +268,32 @@ const Product = () => {
     () => (productData?.fitLength ? productData.fitLength : []),
     [productData],
   );
+  const hasPieceOptions = useMemo(
+    () => hasSeparatePieces(productData),
+    [productData],
+  );
+  const pieceOptions = useMemo(
+    () => getSetPieceOptions(productData),
+    [productData],
+  );
+  const cardPricing = useMemo(
+    () => getProductCardPricing(productData),
+    [productData],
+  );
+  const selectedPricing = useMemo(
+    () => resolveProductOptionPricing(productData, selectedPiece),
+    [productData, selectedPiece],
+  );
 
   // Check required selections in top-to-bottom visual order
   const missingOption = useMemo(() => {
+    if (hasPieceOptions && !selectedPiece) {
+      return {
+        key: "setPiece",
+        message: "Please select a set option or piece",
+        ref: pieceSectionRef,
+      };
+    }
     if (availableSizes.length > 0 && !size) {
       return {
         key: "size",
@@ -292,6 +325,8 @@ const Product = () => {
     }
     return null;
   }, [
+    hasPieceOptions,
+    selectedPiece,
     availableSizes.length,
     size,
     availableColors.length,
@@ -315,10 +350,9 @@ const Product = () => {
     (v) => String(v).trim() !== "",
   ).length;
 
-  const baseUnitPrice = productData
-    ? Number(productData.onSale ? productData.salePrice : productData.price) ||
-      0
-    : 0;
+  const baseUnitPrice = selectedPricing.unitPrice;
+  const originalBasePrice = selectedPricing.basePrice;
+  const isSelectedOptionOnSale = selectedPricing.isOnSale;
   const plusSizeUnitFee = size && isPlusSize(size) ? PLUS_SIZE_FEE : 0;
   const customColorUnitFee = isCustom ? CUSTOM_COLOR_FEE : 0;
   const totalUnitFees = plusSizeUnitFee + customColorUnitFee;
@@ -351,11 +385,17 @@ const Product = () => {
     setFormError("");
     setMissingFieldKey("");
 
+    const cartMeasurements = {
+      ...measurements,
+      fitLength,
+      ...(hasPieceOptions ? { [SET_PIECE_KEY]: selectedPiece } : {}),
+    };
+
     addToCart(
       productData._id,
       size,
       color,
-      { ...measurements, fitLength },
+      cartMeasurements,
       quantity,
       note,
     );
@@ -363,12 +403,16 @@ const Product = () => {
       size,
       color,
       fitLength,
+      setPiece: hasPieceOptions ? selectedPiece : undefined,
     });
-    trackAddToCartTT(productData, quantity);
+    trackAddToCartTT(productData, quantity, {
+      setPiece: hasPieceOptions ? selectedPiece : undefined,
+    });
 
     setAddedToCartSummary({
       name: productData.name,
       imageUrl: image,
+      setPiece: hasPieceOptions ? selectedPiece : "",
       size,
       color,
       note: isCustom ? note.trim() : "",
@@ -648,11 +692,23 @@ const Product = () => {
                 {/* Price */}
                 <div className="mb-4">
                   <div className="text-2xl sm:text-3xl font-semibold text-[#691110] flex items-center flex-wrap gap-2">
-                    {productData.onSale ? (
+                    {hasPieceOptions && !selectedPiece && cardPricing.showFromPrefix ? (
+                      <div className="flex items-center flex-wrap gap-2">
+                        <span className="flex items-center">
+                          From {currency}
+                          {convertPrice(cardPricing.lowestOptionPrice + totalUnitFees)}
+                        </span>
+                        {productData.onSale && (
+                          <span className="bg-red-500 text-white px-2 py-0.5 rounded text-xs font-bold">
+                            Sale
+                          </span>
+                        )}
+                      </div>
+                    ) : isSelectedOptionOnSale ? (
                       <p className="flex flex-wrap items-center">
                         <span className="flex items-center line-through text-gray-400 mr-3 text-xl">
                           {currency}
-                          {convertPrice(productData.price)}
+                          {convertPrice(originalBasePrice)}
                         </span>
                         <span className="flex items-center text-red-600">
                           {currency}
@@ -669,10 +725,18 @@ const Product = () => {
                       </div>
                     )}
                   </div>
+                  {hasPieceOptions && !selectedPiece && (
+                    <p className="mt-1 text-xs sm:text-sm text-gray-500">
+                      Full Set: {currency}
+                      {convertPrice(cardPricing.fullSetEffectivePrice)} · Choose
+                      an option below to see exact pricing
+                    </p>
+                  )}
                   {totalUnitFees > 0 && (
                     <p className="mt-1 text-xs sm:text-sm text-gray-600 flex flex-wrap items-center gap-x-1.5">
                       <span>
-                        Base: {currency}
+                        {selectedPiece ? `${selectedPiece}: ` : "Base: "}
+                        {currency}
                         {convertPrice(baseUnitPrice)}
                       </span>
                       {plusSizeUnitFee > 0 && (
@@ -715,6 +779,82 @@ const Product = () => {
 
                 {/* Purchase Form */}
                 <form onSubmit={handleAddToCart} className="flex flex-col gap-5">
+                  {/* Set Piece Selection */}
+                  {hasPieceOptions && (
+                    <div
+                      ref={pieceSectionRef}
+                      role="group"
+                      aria-labelledby="select-piece-label"
+                      className={`scroll-mt-36 rounded-xl transition-all duration-200 ${
+                        missingFieldKey === "setPiece"
+                          ? "ring-2 ring-red-400 bg-red-50/50 p-3 -mx-3"
+                          : ""
+                      }`}
+                    >
+                      <p
+                        id="select-piece-label"
+                        className="font-medium text-gray-900 mb-2"
+                      >
+                        Select Option
+                        {selectedPiece && (
+                          <span className="ml-2 text-sm font-semibold text-[#691110]">
+                            — {selectedPiece}
+                          </span>
+                        )}
+                      </p>
+                      <div className="flex gap-2.5 flex-wrap">
+                        {pieceOptions.map((opt) => (
+                          <button
+                            type="button"
+                            key={opt.name}
+                            aria-pressed={opt.name === selectedPiece}
+                            disabled={productData.soldOut}
+                            onClick={() => {
+                              setSelectedPiece(opt.name);
+                              if (missingFieldKey === "setPiece") {
+                                setMissingFieldKey("");
+                              }
+                              setFormError("");
+                            }}
+                            className={`px-4 py-2.5 rounded-lg border-2 transition-all duration-200 text-left focus:outline-none focus-visible:ring-2 focus-visible:ring-[#691110] cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed ${
+                              opt.name === selectedPiece
+                                ? "border-[#691110] bg-red-50 text-[#691110]"
+                                : "border-gray-300 bg-white text-gray-700 hover:bg-gray-50 hover:border-gray-400"
+                            }`}
+                          >
+                            <span className="block font-semibold text-sm">
+                              {opt.name}
+                            </span>
+                            <span className="mt-0.5 flex items-center gap-1.5 text-xs">
+                              {opt.isOnSale && (
+                                <span className="line-through text-gray-400">
+                                  {currency}
+                                  {convertPrice(opt.basePrice)}
+                                </span>
+                              )}
+                              <span
+                                className={
+                                  opt.name === selectedPiece
+                                    ? "font-bold text-[#691110]"
+                                    : "font-medium text-gray-600"
+                                }
+                              >
+                                {currency}
+                                {convertPrice(opt.unitPrice)}
+                              </span>
+                            </span>
+                          </button>
+                        ))}
+                      </div>
+                      {missingFieldKey === "setPiece" && (
+                        <p className="text-xs font-medium text-red-600 mt-2">
+                          Please select the full set or an individual piece to
+                          continue.
+                        </p>
+                      )}
+                    </div>
+                  )}
+
                   {/* Size Selection */}
                   {availableSizes.length > 0 && (
                     <div

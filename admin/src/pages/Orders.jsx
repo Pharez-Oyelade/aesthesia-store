@@ -15,15 +15,22 @@ function formatDate(date) {
 }
 
 const CUSTOM_COLOR_NOTE_KEY = "customColorNote";
+const SET_PIECE_KEY = "setPiece";
 
 const getCustomColorNote = (item) =>
   item.customColorNote || item.note || item.measurements?.[CUSTOM_COLOR_NOTE_KEY] || "";
+
+const getOrderItemSetPiece = (item) =>
+  String(item.setPiece || item.measurements?.[SET_PIECE_KEY] || "").trim();
 
 const formatMeasurements = (measurements = {}) =>
   Object.entries(measurements)
     .filter(
       ([key, value]) =>
-        key !== CUSTOM_COLOR_NOTE_KEY && key !== "note" && value,
+        key !== CUSTOM_COLOR_NOTE_KEY &&
+        key !== "note" &&
+        key !== SET_PIECE_KEY &&
+        value,
     )
     .map(([k, v]) => `${k}: ${v}`)
     .join(", ");
@@ -91,29 +98,62 @@ const Orders = ({ token }) => {
             />
             <div>
               <div>
-                {order.items.map((item, idx) => (
-                  <div className="py-1" key={idx}>
-                    <p className="font-semibold">
-                      {item.name} x {item.quantity}{" "}
-                      {item.size && (
-                        <span className="text-gray-500">({item.size})</span>
+                {order.items.map((item, idx) => {
+                  const setPiece = getOrderItemSetPiece(item);
+                  const isFullSet = setPiece.toLowerCase() === "full set";
+                  const itemLineAmount =
+                    Number(item.lineTotal) ||
+                    (Number(item.price) || 0) * (Number(item.quantity) || 1);
+
+                  return (
+                    <div
+                      className="py-1.5 border-b border-gray-100 last:border-b-0"
+                      key={idx}
+                    >
+                      <div className="flex flex-wrap items-center gap-2">
+                        <p className="font-semibold">
+                          {item.name} x {item.quantity}{" "}
+                          {item.size && (
+                            <span className="text-gray-500">({item.size})</span>
+                          )}
+                          {item.color && (
+                            <span className="text-gray-500">
+                              {" "}
+                              - {item.color}
+                            </span>
+                          )}
+                        </p>
+                        {setPiece && (
+                          <span
+                            className={`inline-flex items-center px-2 py-0.5 rounded-full text-xs font-semibold ${
+                              isFullSet
+                                ? "bg-sky-100 text-sky-800 border border-sky-200"
+                                : "bg-amber-100 text-amber-900 border border-amber-300"
+                            }`}
+                          >
+                            {isFullSet ? "Full Set" : `Piece: ${setPiece}`}
+                          </span>
+                        )}
+                        {itemLineAmount > 0 && (
+                          <span className="text-xs font-semibold text-gray-600">
+                            ({currency}
+                            {itemLineAmount.toLocaleString()})
+                          </span>
+                        )}
+                      </div>
+                      {getCustomColorNote(item) && (
+                        <p className="text-xs font-medium text-red-700 mt-0.5">
+                          Custom color note: {getCustomColorNote(item)}
+                        </p>
                       )}
-                      {item.color && (
-                        <span className="text-gray-500"> - {item.color}</span>
+                      {formatMeasurements(item.measurements) && (
+                        <p className="text-xs text-gray-500 mt-0.5">
+                          Measurements: {formatMeasurements(item.measurements)}
+                        </p>
                       )}
-                    </p>
-                    {getCustomColorNote(item) && (
-                      <p className="text-xs font-medium text-red-700">
-                        Custom color note: {getCustomColorNote(item)}
-                      </p>
-                    )}
-                    {formatMeasurements(item.measurements) && (
-                      <p className="text-xs text-gray-500">
-                        Measurements: {formatMeasurements(item.measurements)}
-                      </p>
-                    )}
-                  </div>
-                ))}
+                    </div>
+                  );
+                })}
               </div>
               <div className="mt-3">
                 <div className="flex items-center gap-2 mb-1">

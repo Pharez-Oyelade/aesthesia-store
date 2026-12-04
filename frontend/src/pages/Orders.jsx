@@ -20,15 +20,22 @@ function formatDate(date) {
 }
 
 const CUSTOM_COLOR_NOTE_KEY = "customColorNote";
+const SET_PIECE_KEY = "setPiece";
 
 const getCustomColorNote = (item) =>
   item.customColorNote || item.note || item.measurements?.[CUSTOM_COLOR_NOTE_KEY] || "";
+
+const getOrderItemSetPiece = (item) =>
+  String(item.setPiece || item.measurements?.[SET_PIECE_KEY] || "").trim();
 
 const formatMeasurements = (measurements = {}) =>
   Object.entries(measurements)
     .filter(
       ([key, value]) =>
-        key !== CUSTOM_COLOR_NOTE_KEY && key !== "note" && value,
+        key !== CUSTOM_COLOR_NOTE_KEY &&
+        key !== "note" &&
+        key !== SET_PIECE_KEY &&
+        value,
     )
     .map(([k, v]) => `${k}: ${v}`)
     .join(", ");
@@ -175,10 +182,15 @@ const Orders = () => {
             </div>
             <div className="flex-1 flex flex-col justify-between">
               <div>
-                <div className="flex items-center gap-2 mb-1">
+                <div className="flex items-center flex-wrap gap-2 mb-1">
                   <span className="text-lg font-semibold">{item.name}</span>
+                  {getOrderItemSetPiece(item) && (
+                    <span className="px-2 py-0.5 bg-red-50 text-[#691110] border border-red-200 text-xs font-semibold rounded">
+                      {getOrderItemSetPiece(item)}
+                    </span>
+                  )}
                   {item.size && (
-                    <span className="ml-2 px-2 py-0.5 bg-gray-100 text-xs rounded">
+                    <span className="px-2 py-0.5 bg-gray-100 text-xs rounded">
                       Size: {item.size}
                     </span>
                   )}

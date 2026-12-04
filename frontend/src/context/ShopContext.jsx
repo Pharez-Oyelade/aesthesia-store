@@ -18,6 +18,12 @@ import {
   calculateInternationalShipping,
   isInternationalOrder,
 } from "../services/shippingService";
+import {
+  FULL_SET_LABEL,
+  parseMeasurementsSafe,
+  resolveProductOptionPricing,
+  SET_PIECE_KEY,
+} from "../utils/setPieceHelpers";
 
 export const shopContext = createContext();
 
@@ -679,14 +685,20 @@ const ShopContextProvider = (props) => {
     let totalAmount = 0;
     for (const items in cartItems) {
       let itemInfo = products.find((product) => product._id === items);
+      if (!itemInfo) continue;
       for (const size in cartItems[items]) {
         for (const colorKey in cartItems[items][size]) {
           for (const mKey in cartItems[items][size][colorKey]) {
             try {
-              if (cartItems[items][size][colorKey][mKey] > 0) {
-                totalAmount += itemInfo.onSale
-                  ? itemInfo.salePrice * cartItems[items][size][colorKey][mKey]
-                  : itemInfo.price * cartItems[items][size][colorKey][mKey];
+              const quantity = cartItems[items][size][colorKey][mKey];
+              if (quantity > 0) {
+                const parsedMeasurements = parseMeasurementsSafe(mKey);
+                const setPiece = parsedMeasurements[SET_PIECE_KEY] || "";
+                const { unitPrice } = resolveProductOptionPricing(
+                  itemInfo,
+                  setPiece,
+                );
+                totalAmount += unitPrice * quantity;
               }
             } catch (error) {}
           }
@@ -1107,6 +1119,8 @@ const ShopContextProvider = (props) => {
     CUSTOM_COLOR_OPTION,
     CUSTOM_COLOR_FEE,
     CUSTOM_COLOR_NOTE_KEY,
+    SET_PIECE_KEY,
+    FULL_SET_LABEL,
     isCustomColor,
     subscribeToWaitlist,
     isDiscountWaitlistEnabled,

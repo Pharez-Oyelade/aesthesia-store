@@ -3,6 +3,7 @@ import { shopContext } from "../context/ShopContext";
 import { Link } from "react-router-dom";
 import { IoMdHeart } from "react-icons/io";
 import { getOptimizedUrl } from "../utils/cloudinaryHelper";
+import { getProductCardPricing } from "../utils/setPieceHelpers";
 
 const ProductItem = memo(
   ({
@@ -16,9 +17,19 @@ const ProductItem = memo(
     preorder,
     soldOut,
     isSingleDrop,
+    sellPiecesSeparately,
+    setPieces,
   }) => {
-    const { currency, addToWishlist, wishlist, formatPrice, convertPrice } =
+    const { currency, addToWishlist, wishlist, convertPrice } =
       useContext(shopContext);
+
+    const cardPricing = getProductCardPricing({
+      price,
+      onSale,
+      salePrice,
+      sellPiecesSeparately,
+      setPieces,
+    });
 
     const [isHovered, setIsHovered] = useState(false);
     const [showImage, setShowImage] = useState(image[0]?.url);
@@ -121,7 +132,27 @@ const ProductItem = memo(
         {price}
       </p> */}
         <p className="text-sm font-medium flex items-center ">
-          {onSale ? (
+          {cardPricing.showFromPrefix ? (
+            <span className="flex items-center flex-wrap gap-1">
+              <span className="text-xs text-gray-500 font-normal">From</span>
+              {cardPricing.lowestOptionOnSale && (
+                <span className="flex items-center line-through text-gray-400 mr-1">
+                  {currency}
+                  {convertPrice(cardPricing.lowestOptionBasePrice)}
+                </span>
+              )}
+              <span
+                className={`flex items-center ${
+                  cardPricing.lowestOptionOnSale
+                    ? "text-red-600"
+                    : "text-red-900"
+                }`}
+              >
+                {currency}
+                {convertPrice(cardPricing.lowestOptionPrice)}
+              </span>
+            </span>
+          ) : onSale ? (
             <span className="flex items-center flex-wrap">
               <span className="flex items-center line-through text-gray-400 mr-2">
                 {currency}

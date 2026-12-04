@@ -5,13 +5,12 @@ import { shopContext } from "../context/ShopContext";
 import Title from "../components/Title";
 import ProductItem from "../components/ProductItem";
 import SortSelect from "../components/SortSelect";
+import { getProductCardPricing } from "../utils/setPieceHelpers";
 
 const PRODUCTS_PER_PAGE = 20;
 
 const getEffectivePrice = (product) =>
-  Number(product?.onSale && Number(product?.salePrice) > 0
-    ? product.salePrice
-    : product?.price) || 0;
+  getProductCardPricing(product).lowestOptionPrice;
 
 const SingleDrops = () => {
   const { products, productsLoading } = useContext(shopContext);
@@ -90,6 +89,8 @@ const SingleDrops = () => {
                   onSale={item.onSale}
                   soldOut={item.soldOut}
                   salePrice={item.salePrice}
+                  sellPiecesSeparately={item.sellPiecesSeparately}
+                  setPieces={item.setPieces}
                   isSingleDrop={true}
                 />
               ))}

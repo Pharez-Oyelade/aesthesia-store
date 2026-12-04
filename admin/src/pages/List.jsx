@@ -6,6 +6,11 @@ import { FaSearch } from "react-icons/fa";
 import { IoClose } from "react-icons/io5";
 import ArrayInput from "../components/ArrayInput";
 import CollectionSelect from "../components/CollectionSelect";
+import SetPiecesEditor from "../components/SetPiecesEditor";
+import {
+  serializeSetPiecesForApi,
+  validateSetPiecesClient,
+} from "../utils/setPieceUtils";
 import { resolveSectionDisplay } from "../utils/sectionUtils";
 import { getOptimizedUrl } from "../utils/cloudinaryHelper";
 import { assets } from "../assets/assets";
@@ -35,6 +40,8 @@ const List = ({ token }) => {
     weight: "",
     fitLength: [],
     colors: [],
+    sellPiecesSeparately: false,
+    setPieces: [],
   });
   const [editImages, setEditImages] = useState(createEmptyProductImages);
   const [search, setSearch] = useState("");
@@ -212,7 +219,17 @@ const List = ({ token }) => {
                 src={getOptimizedUrl(item.image[0]?.url, 100)}
                 alt=""
               />
-              <p className="font-medium">{item.name}</p>
+              <div className="flex flex-col gap-1">
+                <p className="font-medium">{item.name}</p>
+                {item.sellPiecesSeparately &&
+                  Array.isArray(item.setPieces) &&
+                  item.setPieces.length > 0 && (
+                    <span className="inline-block w-fit px-2 py-0.5 text-[11px] font-semibold rounded-full bg-purple-100 text-purple-800">
+                      Set + {item.setPieces.length} piece
+                      {item.setPieces.length === 1 ? "" : "s"}
+                    </span>
+                  )}
+              </div>
               <div>
                 {item.isSingleDrop || !item.section ? (
                   <span className="inline-block px-2.5 py-0.5 text-xs font-semibold rounded-full bg-amber-100 text-amber-800">
@@ -281,6 +298,18 @@ const List = ({ token }) => {
                           item.salePrice !== null
                             ? item.salePrice
                             : "",
+                        sellPiecesSeparately: Boolean(item.sellPiecesSeparately),
+                        setPieces: Array.isArray(item.setPieces)
+                          ? item.setPieces.map((p) => ({
+                              name: p.name || "",
+                              price: p.price ?? "",
+                              salePrice: p.salePrice > 0 ? p.salePrice : "",
+                              weight:
+                                p.weight !== undefined && p.weight !== null
+                                  ? p.weight
+                                  : "",
+                            }))
+                          : [],
                       });
                     }}
                     className="bg-blue-100 text-blue-700 rounded-full px-4 py-1 font-bold hover:bg-blue-200"
@@ -300,7 +329,7 @@ const List = ({ token }) => {
           className="fixed inset-0 z-100 flex items-center justify-center bg-transparent bg-opacity-50 overflow-auto"
           style={{ backdropFilter: "blur(2px)" }}
         >
-          <div className="bg-white rounded-2xl shadow-2xl p-8 w-full max-w-2xl relative my-auto">
+          <div className="bg-white rounded-2xl shadow-2xl p-8 w-full max-w-2xl relative my-auto max-h-[90vh] overflow-y-auto">
             <button
               className="absolute top-3 right-3 text-gray-400 hover:text-red-600 text-2xl font-bold"
               onClick={() => setEditProduct(null)}
@@ -314,6 +343,14 @@ const List = ({ token }) => {
                 e.preventDefault();
                 if (!editFields.isSingleDrop && !String(editFields.section || "").trim()) {
                   toast.error("Please select a collection or mark as a Single Drop");
+                  return;
+                }
+                const setPiecesError = validateSetPiecesClient(
+                  editFields.setPieces,
+                  editFields.sellPiecesSeparately,
+                );
+                if (setPiecesError) {
+                  toast.error(setPiecesError);
                   return;
                 }
                 setIsSaving(true);
@@ -344,6 +381,16 @@ const List = ({ token }) => {
                   formData.append(
                     "fitLength",
                     JSON.stringify(editFields.fitLength),
+                  );
+                  formData.append(
+                    "sellPiecesSeparately",
+                    editFields.sellPiecesSeparately,
+                  );
+                  formData.append(
+                    "setPieces",
+                    JSON.stringify(
+                      serializeSetPiecesForApi(editFields.setPieces),
+                    ),
                   );
 
                   editImages.forEach((image, index) => {
@@ -561,6 +608,19 @@ const List = ({ token }) => {
                   placeholder="Type color (e.g. Red) and press Enter"
                 />
               </div>
+
+              <SetPiecesEditor
+                enabled={editFields.sellPiecesSeparately}
+                onToggle={(checked) =>
+                  setEditFields((f) => ({ ...f, sellPiecesSeparately: checked }))
+                }
+                pieces={editFields.setPieces}
+                onChange={(nextPieces) =>
+                  setEditFields((f) => ({ ...f, setPieces: nextPieces }))
+                }
+                showSalePrice={editFields.onSale}
+                idPrefix="edit-set-pieces"
+              />
 
               <div className="grid grid-cols-2">
                 <label className="font-medium">
