@@ -20,6 +20,7 @@ const Cart = () => {
     token,
     cartItems,
     products,
+    productsLoading,
     currency,
     updateQuantity,
     navigate,
@@ -38,6 +39,8 @@ const Cart = () => {
   // Flatten cartItems into an array
   const cartData = [];
   for (const itemId in cartItems) {
+    const product = products.find((p) => p._id === itemId);
+    if (!productsLoading && !product) continue;
     for (const size in cartItems[itemId]) {
       for (const colorKey in cartItems[itemId][size]) {
         for (const mKey in cartItems[itemId][size][colorKey]) {

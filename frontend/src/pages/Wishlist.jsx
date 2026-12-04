@@ -12,6 +12,7 @@ const Wishlist = () => {
     wishlist,
     setWishlist,
     products,
+    productsLoading,
     currency,
   } = useContext(shopContext);
 
@@ -35,7 +36,11 @@ const Wishlist = () => {
     }
   };
 
-  if (!wishlist.length) {
+  const visibleWishlist = wishlist.filter((id) =>
+    products.some((p) => p._id === id)
+  );
+
+  if (!productsLoading && !visibleWishlist.length) {
     return (
       <div className="p-8 text-center">
         <h2 className="text-2xl font-semibold mb-4">Your wishlist is empty</h2>
@@ -50,7 +55,7 @@ const Wishlist = () => {
     <div className="p-8">
       <h2 className="text-2xl font-semibold mb-6">Your Wishlist</h2>
       <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-6">
-        {wishlist.map((id) => {
+        {visibleWishlist.map((id) => {
           const product = products.find((p) => p._id === id);
           if (!product) return null;
           return (

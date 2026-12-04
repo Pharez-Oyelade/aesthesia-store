@@ -229,9 +229,80 @@ export const getCollectionBannerUrl = (
   return "";
 };
 
+const HIDDEN_HAIR_COLLECTION_SLUGS = new Set(["still-her", "hair", "wigs"]);
+
+const isDirectHiddenHairCollection = (col) => {
+  if (!col) return false;
+  const name = String(col.name || "").trim().toLowerCase();
+  const slug = slugifyCollection(col.slug || name);
+  if (!slug && !name) return false;
+  return (
+    HIDDEN_HAIR_COLLECTION_SLUGS.has(slug) ||
+    name.includes("still her") ||
+    slug.includes("still-her")
+  );
+};
+
+export const isHiddenHairCollection = (col, collections = []) => {
+  if (!col) return false;
+  const normalizedCol = normalizeCollectionItem(col);
+  if (isDirectHiddenHairCollection(normalizedCol)) return true;
+
+  const { byId } = buildCollectionTree(collections);
+  const visited = new Set();
+  let current =
+    (normalizedCol._id && byId.get(String(normalizedCol._id))) || normalizedCol;
+
+  while (current) {
+    if (isDirectHiddenHairCollection(current)) return true;
+    const parentId =
+      typeof current.parentSection === "object" && current.parentSection !== null
+        ? current.parentSection._id
+        : current.parentSection;
+    if (!parentId) break;
+    const parentKey = String(parentId);
+    if (visited.has(parentKey)) break;
+    visited.add(parentKey);
+    current = byId.get(parentKey) || null;
+  }
+
+  return false;
+};
+
+export const filterVisibleCollections = (collections = []) => {
+  const list = Array.isArray(collections) ? collections : [];
+  return list.filter((col) => !isHiddenHairCollection(col, list));
+};
+
 export const isHairCollection = (product, collections = []) => {
-  if (!product || product.isSingleDrop || !product.section) return false;
-  if (String(product.section).trim().toLowerCase() === "still her") return true;
+  if (!product || product.isSingleDrop) return false;
+  if (!product.section && !product.sectionId) return false;
+
+  if (
+    product.section &&
+    isDirectHiddenHairCollection({ name: product.section })
+  ) {
+    return true;
+  }
+
+  if (product.sectionId) {
+    const { byId } = buildCollectionTree(collections);
+    const byRef = byId.get(String(product.sectionId));
+    if (byRef && isHiddenHairCollection(byRef, collections)) {
+      return true;
+    }
+  }
+
+  const resolved = resolveProductCollection(product, collections);
+  if (resolved && isHiddenHairCollection(resolved, collections)) {
+    return true;
+  }
+
   const { parent } = getCollectionHierarchyForProduct(product, collections);
-  return String(parent?.name || "").trim().toLowerCase() === "still her";
+  return isHiddenHairCollection(parent, collections);
+};
+
+export const filterVisibleProducts = (products = [], collections = []) => {
+  const list = Array.isArray(products) ? products : [];
+  return list.filter((product) => !isHairCollection(product, collections));
 };

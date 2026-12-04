@@ -20,7 +20,6 @@ const Product = lazy(() => import("./pages/Product"));
 const Login = lazy(() => import("./pages/Login"));
 const Cart = lazy(() => import("./pages/Cart"));
 const Clothings = lazy(() => import("./pages/Clothings"));
-const Wigs = lazy(() => import("./pages/Wigs"));
 const RereCollection = lazy(() => import("./pages/RereCollection"));
 const Jewelry = lazy(() => import("./pages/Jewelry"));
 const Wishlist = lazy(() => import("./pages/Wishlist"));
@@ -47,7 +46,6 @@ const App = () => {
   const { pathname } = useLocation();
   const isHome = pathname === "/";
   const isClothing = pathname === "/clothing";
-  const isWig = pathname === "/wigs";
   const isRere = pathname === "/rere-collection";
   const isJewelry = pathname === "/jewelry";
   const isPromo = pathname.startsWith("/promo");
@@ -95,11 +93,10 @@ const App = () => {
         <Navbar />
         <SearchBar />
         <MetaPageTracker />
-        {isHome || isClothing || isWig || isRere || isJewelry || isPromo || isChannel ? (
+        {isHome || isClothing || isRere || isJewelry || isPromo || isChannel ? (
           <Routes>
             <Route path="/" element={<Home />} />
             <Route path="/clothing" element={<Clothings />} />
-            <Route path="/wigs" element={<Wigs />} />
             <Route path="/rere-collection" element={<RereCollection />} />
             <Route path="/jewelry" element={<Jewelry />} />
             <Route path="/promo/:campaignId" element={<PromoPage />} />

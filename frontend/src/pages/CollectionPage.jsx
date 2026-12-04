@@ -15,7 +15,7 @@ import {
 
 const CollectionPage = () => {
   const { sectionName, subSectionName } = useParams();
-  const { collection, products, convertPrice, currency } =
+  const { collection, collectionsLoading, products, convertPrice, currency } =
     useContext(shopContext);
   const [loading, setLoading] = useState(true);
   const [activeSubFilter, setActiveSubFilter] = useState("all");
@@ -41,7 +41,7 @@ const CollectionPage = () => {
   useEffect(() => {
     if (!collection) return;
 
-    if (collection.length > 0) {
+    if (collectionsLoading === false || collection.length > 0) {
       setLoading(false);
     }
 
@@ -50,7 +50,7 @@ const CollectionPage = () => {
     }, 2000);
 
     return () => clearTimeout(timeout);
-  }, [collection, sectionName, subSectionName]);
+  }, [collection, collectionsLoading, sectionName, subSectionName]);
 
   // All non-single-drop products belonging to this collection (including subcollections if parent)
   const allMatchingProducts = useMemo(() => {
