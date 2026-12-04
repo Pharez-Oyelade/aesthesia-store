@@ -9,7 +9,7 @@ const slides = [
     title: "The Haven",
     subtitle: "Made for comfort, designed for Elegance. Shop the Haven",
     b_text: "SHOP NOW",
-    link: "/product/6a6a48abef6b304775cfc095",
+    link: "/product/6928eb30d56b7f9f684dd2cf",
   },
   {
     image: assets.first_bloom2,
@@ -78,7 +78,7 @@ const mobileAdditionalSlides = [
     title: "First Bloom",
     subtitle: "The first chapter of Unfold",
     b_text: "SHOP NOW",
-    link: "/product/6a6a48abef6b304775cfc095",
+    link: "/product/6928eb30d56b7f9f684dd2cf",
   },
   {
     image: assets.rhythm_bg,
@@ -106,12 +106,12 @@ const mobileAdditionalSlides = [
     link: "/collection/the%20color%20code%20collection",
   },
   {
-    image: assets.bg_main_4_mobile,
-    image_mobile: assets.bg_main_4_mobile,
-    title: "UNFOLD -  A Celebration of Quiet Evolution",
-    subtitle: "Explore our Latest Collection",
-    b_text: "UNFOLD",
-    link: "/collection/unfold",
+    image: assets.haven_img,
+    image_mobile: assets.haven_img,
+    title: "The Haven",
+    subtitle: "Made for comfort, designed for Elegance. Shop the Haven",
+    b_text: "SHOP NOW",
+    link: "/product/6a6a48abef6b304775cfc095",
   },
   {
     image: assets.bg_1_main,
