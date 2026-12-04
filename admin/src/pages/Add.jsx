@@ -3,6 +3,11 @@ import { assets } from "../assets/assets";
 import axios from "axios";
 import { toast } from "react-toastify";
 import CollectionSelect from "../components/CollectionSelect";
+import SetPiecesEditor from "../components/SetPiecesEditor";
+import {
+  serializeSetPiecesForApi,
+  validateSetPiecesClient,
+} from "../utils/setPieceUtils";
 
 const createEmptyProductImages = () =>
   Array(parseInt(import.meta.env.VITE_MAX_PRODUCT_IMAGES)).fill(false);
@@ -24,6 +29,8 @@ const Add = ({ token }) => {
   const [colors, setColors] = useState([]);
   const [newColor, setNewColor] = useState("");
   const [weight, setWeight] = useState("");
+  const [sellPiecesSeparately, setSellPiecesSeparately] = useState(false);
+  const [setPieces, setSetPieces] = useState([]);
 
   const [loading, setLoading] = useState(false);
 
@@ -66,6 +73,16 @@ const Add = ({ token }) => {
       return;
     }
 
+    const setPiecesError = validateSetPiecesClient(
+      setPieces,
+      sellPiecesSeparately,
+    );
+    if (setPiecesError) {
+      toast.error(setPiecesError);
+      setLoading(false);
+      return;
+    }
+
     try {
       const formData = new FormData();
 
@@ -85,6 +102,13 @@ const Add = ({ token }) => {
         JSON.stringify(colors.length > 0 ? colors : []),
       );
       formData.append("weight", weight || "0");
+      formData.append("sellPiecesSeparately", sellPiecesSeparately);
+      formData.append(
+        "setPieces",
+        JSON.stringify(
+          sellPiecesSeparately ? serializeSetPiecesForApi(setPieces) : [],
+        ),
+      );
 
       images.forEach((image, index) => {
         if (image) {
@@ -119,6 +143,8 @@ const Add = ({ token }) => {
         setColors([]);
         setNewColor("");
         setWeight("");
+        setSellPiecesSeparately(false);
+        setSetPieces([]);
         setImages(createEmptyProductImages());
         setLoading(false);
       } else {
@@ -392,6 +418,13 @@ const Add = ({ token }) => {
           </div>
         )}
       </div>
+      <SetPiecesEditor
+        enabled={sellPiecesSeparately}
+        onToggle={setSellPiecesSeparately}
+        pieces={setPieces}
+        onChange={setSetPieces}
+        idPrefix="add-set-pieces"
+      />
       <div className="flex items-center gap-3 mt-2">
         <input
           onChange={() => setBestseller((prev) => !prev)}

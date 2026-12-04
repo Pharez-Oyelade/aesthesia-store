@@ -3,6 +3,7 @@ import { shopContext } from "../context/ShopContext";
 import { Link } from "react-router-dom";
 import { IoMdHeartDislike } from "react-icons/io";
 import axios from "axios";
+import { getProductCardPricing } from "../utils/setPieceHelpers";
 
 const Wishlist = () => {
   const {
@@ -14,6 +15,7 @@ const Wishlist = () => {
     products,
     productsLoading,
     currency,
+    convertPrice,
   } = useContext(shopContext);
 
   const handleRemove = async (id) => {
@@ -82,8 +84,16 @@ const Wishlist = () => {
               />
               <h3 className="font-medium text-lg mb-1">{product.name}</h3>
               <p className="text-md text-gray-500 flex items-center gap-1 mb-2">
-                {currency}
-                {product.price}
+                {(() => {
+                  const cardPricing = getProductCardPricing(product);
+                  return (
+                    <>
+                      {cardPricing.showFromPrefix ? "From " : ""}
+                      {currency}
+                      {convertPrice(cardPricing.lowestOptionPrice)}
+                    </>
+                  );
+                })()}
               </p>
               <div className="flex gap-2">
                 <Link

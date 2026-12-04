@@ -5,6 +5,10 @@ import { Link } from "react-router-dom";
 import CartTotal from "../components/CartTotal";
 import { trackInitiateCheckout } from "../utils/metaPixel";
 import { trackInitiateCheckout as trackInitiateCheckoutTT } from "../utils/tiktokPixel";
+import {
+  resolveProductOptionPricing,
+  SET_PIECE_KEY,
+} from "../utils/setPieceHelpers";
 
 // parse measurements key
 const parseMeasurements = (mKey) => {
@@ -48,6 +52,7 @@ const Cart = () => {
             const cartMeasurements = parseMeasurements(mKey);
             const {
               [CUSTOM_COLOR_NOTE_KEY]: customColorNote,
+              [SET_PIECE_KEY]: setPiece,
               note,
               ...measurements
             } = cartMeasurements;
@@ -55,6 +60,7 @@ const Cart = () => {
               _id: itemId,
               size,
               color: colorKey === "no-color" ? "" : colorKey,
+              setPiece: setPiece || "",
               measurements,
               cartMeasurements,
               customColorNote: customColorNote || note || "",
@@ -97,7 +103,10 @@ const Cart = () => {
           if (!product) return null;
           const cartKey = item._id + item.size + item.color + item.mKey;
           const mainImage = selectedImages[cartKey] || product.image[0].url;
-          const basePrice = product.onSale ? product.salePrice : product.price;
+          const { unitPrice: basePrice } = resolveProductOptionPricing(
+            product,
+            item.setPiece,
+          );
           const plusSizeFee = isPlusSize(item.size) ? PLUS_SIZE_FEE : 0;
           const customColorFee = isCustomColor(item.color)
             ? CUSTOM_COLOR_FEE
@@ -118,7 +127,14 @@ const Cart = () => {
               </div>
               <div className="flex-1">
                 <h3 className="font-medium text-lg">{product.name}</h3>
-                <p className="text-sm text-gray-500">Size: {item.size}</p>
+                {item.setPiece && (
+                  <p className="text-sm font-medium text-[#691110]">
+                    Option: {item.setPiece}
+                  </p>
+                )}
+                {item.size && (
+                  <p className="text-sm text-gray-500">Size: {item.size}</p>
+                )}
                 {item.color && (
                   <p className="text-sm text-gray-500">
                     Color: {item.color}

@@ -11,6 +11,7 @@ import {
   isProductInCollectionOrSub,
 } from "../utils/collectionHelpers";
 import { scoreProductMatch } from "../utils/searchHelpers";
+import { getProductCardPricing } from "../utils/setPieceHelpers";
 
 const PRODUCTS_PER_PAGE = 20;
 const SINGLE_DROP_FILTER = "__SINGLE_DROP__";
@@ -124,10 +125,18 @@ const Collection = () => {
     // Sort after filtering
     switch (sortType) {
       case "lowest-highest":
-        filtered.sort((a, b) => a.price - b.price);
+        filtered.sort(
+          (a, b) =>
+            getProductCardPricing(a).lowestOptionPrice -
+            getProductCardPricing(b).lowestOptionPrice,
+        );
         break;
       case "highest-lowest":
-        filtered.sort((a, b) => b.price - a.price);
+        filtered.sort(
+          (a, b) =>
+            getProductCardPricing(b).lowestOptionPrice -
+            getProductCardPricing(a).lowestOptionPrice,
+        );
         break;
       default:
         break;
@@ -265,6 +274,8 @@ const Collection = () => {
                 onSale={item.onSale}
                 soldOut={item.soldOut}
                 salePrice={item.salePrice}
+                sellPiecesSeparately={item.sellPiecesSeparately}
+                setPieces={item.setPieces}
                 isSingleDrop={Boolean(item.isSingleDrop || !item.section)}
               />
             ))}

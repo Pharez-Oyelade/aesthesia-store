@@ -15,6 +15,7 @@ import {
   saveRecentSearch,
   searchCatalog,
 } from "../utils/searchHelpers";
+import { getProductCardPricing } from "../utils/setPieceHelpers";
 
 const MobileDrawerSearch = ({ isOpen, onClose, children }) => {
   const {
@@ -218,10 +219,8 @@ const MobileDrawerSearch = ({ isOpen, onClose, children }) => {
                         : subcollection && parent
                           ? `${parent.name} / ${subcollection.name}`
                           : parent?.name || item.section;
-                      const effectivePrice =
-                        item.onSale && Number(item.salePrice) > 0
-                          ? item.salePrice
-                          : item.price;
+                      const cardPricing = getProductCardPricing(item);
+                      const effectivePrice = cardPricing.lowestOptionPrice;
 
                       return (
                         <button
@@ -248,15 +247,18 @@ const MobileDrawerSearch = ({ isOpen, onClose, children }) => {
                             </p>
                             <div className="flex items-center gap-2 mt-1">
                               <span className="text-xs font-bold text-[#691110]">
+                                {cardPricing.showFromPrefix ? "From " : ""}
                                 {currency}
                                 {convertPrice(effectivePrice)}
                               </span>
-                              {item.onSale && Number(item.salePrice) > 0 && (
-                                <span className="text-[10px] text-gray-400 line-through">
-                                  {currency}
-                                  {convertPrice(item.price)}
-                                </span>
-                              )}
+                              {!cardPricing.showFromPrefix &&
+                                item.onSale &&
+                                Number(item.salePrice) > 0 && (
+                                  <span className="text-[10px] text-gray-400 line-through">
+                                    {currency}
+                                    {convertPrice(item.price)}
+                                  </span>
+                                )}
                               {item.soldOut && (
                                 <span className="text-[10px] font-semibold px-1.5 py-0.5 rounded bg-red-100 text-red-700">
                                   Sold Out

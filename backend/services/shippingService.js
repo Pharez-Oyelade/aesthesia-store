@@ -1,4 +1,9 @@
 import axios from "axios";
+import {
+  parseMeasurementsSafe,
+  resolveProductOptionPricing,
+  SET_PIECE_KEY,
+} from "../utils/setPieceHelpers.js";
 
 // International shipping rates (per kg)
 const INTERNATIONAL_RATES = {
@@ -34,14 +39,22 @@ export function calculateCartWeight(cartItems, products) {
 
   for (const itemId in cartItems) {
     const product = products.find((p) => p._id === itemId);
-    if (!product || !product.weight) continue;
+    if (!product) continue;
 
     for (const size in cartItems[itemId]) {
       for (const colorKey in cartItems[itemId][size]) {
         for (const mKey in cartItems[itemId][size][colorKey]) {
           const quantity = cartItems[itemId][size][colorKey][mKey];
           if (quantity > 0) {
-            totalWeight += product.weight * quantity;
+            const parsedMeasurements = parseMeasurementsSafe(mKey);
+            const setPiece = parsedMeasurements[SET_PIECE_KEY] || "";
+            const resolvedWeight = resolveProductOptionPricing(
+              product,
+              setPiece,
+            ).weight;
+            if (resolvedWeight > 0) {
+              totalWeight += resolvedWeight * quantity;
+            }
           }
         }
       }

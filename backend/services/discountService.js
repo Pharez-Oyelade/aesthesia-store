@@ -3,6 +3,10 @@ import productModel from "../models/productModel.js";
 import sectionModel from "../models/sectionModel.js";
 import subscriberModel from "../models/subscriberModel.js";
 import campaignModel from "../models/campaignModel.js";
+import {
+  getOrderItemSetPiece,
+  resolveProductOptionPricing,
+} from "../utils/setPieceHelpers.js";
 
 const normalizeText = (value = "") => value.toString().trim().toLowerCase();
 
@@ -43,12 +47,9 @@ const getLineQuantity = (item) => {
   return Number.isFinite(quantity) && quantity > 0 ? quantity : 0;
 };
 
-const getProductPrice = (product) => {
-  if (product?.onSale && Number(product?.salePrice) > 0) {
-    return Number(product.salePrice);
-  }
-
-  return Number(product?.price) || 0;
+const getProductPrice = (product, line = null) => {
+  const setPiece = getOrderItemSetPiece(line);
+  return resolveProductOptionPricing(product, setPiece).unitPrice;
 };
 
 export const isCampaignDiscountActive = (campaign, now = new Date()) => {
@@ -150,7 +151,7 @@ export const calculateDiscountBaseFromItems = async (items = [], campaign) => {
 
     if (!product || quantity <= 0) continue;
 
-    const lineTotal = getProductPrice(product) * quantity;
+    const lineTotal = getProductPrice(product, line) * quantity;
     cartSubtotal += lineTotal;
 
     const productCollection = normalizeText(product.section);

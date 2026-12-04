@@ -12,6 +12,7 @@ import {
   isProductInCollectionOrSub,
   resolveProductCollection,
 } from "../utils/collectionHelpers";
+import { getProductCardPricing } from "../utils/setPieceHelpers";
 
 const CollectionPage = () => {
   const { sectionName, subSectionName } = useParams();
@@ -152,10 +153,11 @@ const CollectionPage = () => {
     (s) => String(s._id) === String(activeSubFilter),
   );
 
-  const activeSlidePrice = activeSlideProduct
-    ? activeSlideProduct.onSale && Number(activeSlideProduct.salePrice) > 0
-      ? activeSlideProduct.salePrice
-      : activeSlideProduct.price
+  const activeSlidePricing = activeSlideProduct
+    ? getProductCardPricing(activeSlideProduct)
+    : null;
+  const activeSlidePrice = activeSlidePricing
+    ? activeSlidePricing.lowestOptionPrice
     : 0;
 
   return (
@@ -229,6 +231,7 @@ const CollectionPage = () => {
                   </p>
                   <div className="flex justify-between items-center gap-2 w-full mt-0.5 min-w-0">
                     <span className="outfit-bold text-gray-900 text-sm md:text-base truncate">
+                      {activeSlidePricing?.showFromPrefix ? "From " : ""}
                       {currency}
                       {convertPrice(activeSlidePrice)}
                     </span>
@@ -481,23 +484,37 @@ const CollectionPage = () => {
                     )}
                   </div>
                   <p className="text-xs sm:text-sm font-medium text-gray-900 shrink-0">
-                    {product.onSale ? (
-                      <>
-                        <span className="line-through text-xs text-gray-400">
+                    {(() => {
+                      const cardPricing = getProductCardPricing(product);
+                      if (cardPricing.showFromPrefix) {
+                        return (
+                          <span>
+                            From {currency}
+                            {convertPrice(cardPricing.lowestOptionPrice)}
+                          </span>
+                        );
+                      }
+                      if (product.onSale) {
+                        return (
+                          <>
+                            <span className="line-through text-xs text-gray-400">
+                              {currency}
+                              {convertPrice(product.price)}
+                            </span>
+                            <span className="pl-2">
+                              {currency}
+                              {convertPrice(product.salePrice)}
+                            </span>
+                          </>
+                        );
+                      }
+                      return (
+                        <span>
                           {currency}
                           {convertPrice(product.price)}
                         </span>
-                        <span className="pl-2">
-                          {currency}
-                          {convertPrice(product.salePrice)}
-                        </span>
-                      </>
-                    ) : (
-                      <span>
-                        {currency}
-                        {convertPrice(product.price)}
-                      </span>
-                    )}
+                      );
+                    })()}
                   </p>
                 </div>
               </div>

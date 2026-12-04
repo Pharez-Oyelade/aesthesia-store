@@ -2,6 +2,7 @@ import { v2 as cloudinary } from "cloudinary";
 
 import productModel from "../models/productModel.js";
 import { resolveSectionReference } from "../utils/sectionHelpers.js";
+import { FULL_SET_LABEL } from "../utils/setPieceHelpers.js";
 
 const MAX_PRODUCT_IMAGES = 6;
 const PRODUCT_IMAGE_FIELDS = Array.from(
@@ -16,6 +17,101 @@ const parseArrayField = (value) => {
 };
 
 const parseBooleanField = (value) => value === true || value === "true";
+
+const parseAndValidateSetPieces = (rawValue, isEnabled) => {
+  let list = [];
+  if (rawValue) {
+    try {
+      list = Array.isArray(rawValue) ? rawValue : JSON.parse(rawValue);
+    } catch {
+      return { valid: false, message: "Invalid set pieces format", pieces: [] };
+    }
+  }
+
+  if (!Array.isArray(list)) {
+    return { valid: false, message: "Set pieces must be a list", pieces: [] };
+  }
+
+  const normalized = [];
+  const seenNames = new Set();
+
+  for (const entry of list) {
+    const name = String(entry?.name || "").trim();
+    const rawPrice = entry?.price;
+    const rawSalePrice = entry?.salePrice;
+    const rawWeight = entry?.weight;
+
+    if (!isEnabled && (!name || rawPrice === "" || rawPrice === undefined || rawPrice === null)) {
+      continue;
+    }
+
+    if (!name) {
+      return { valid: false, message: "Each set piece must have a name", pieces: [] };
+    }
+
+    const lowerName = name.toLowerCase();
+    if (lowerName === FULL_SET_LABEL.toLowerCase()) {
+      return {
+        valid: false,
+        message: `"${FULL_SET_LABEL}" is reserved for the complete product. Please name individual pieces (e.g., Top, Trousers).`,
+        pieces: [],
+      };
+    }
+
+    if (seenNames.has(lowerName)) {
+      return {
+        valid: false,
+        message: `Duplicate set piece name: "${name}"`,
+        pieces: [],
+      };
+    }
+    seenNames.add(lowerName);
+
+    const price = Number(rawPrice);
+    if (!Number.isFinite(price) || price <= 0) {
+      return {
+        valid: false,
+        message: `Set piece "${name}" must have a valid price greater than 0`,
+        pieces: [],
+      };
+    }
+
+    const salePrice =
+      rawSalePrice !== "" && rawSalePrice !== undefined && rawSalePrice !== null
+        ? Number(rawSalePrice)
+        : 0;
+    if (!Number.isFinite(salePrice) || salePrice < 0) {
+      return {
+        valid: false,
+        message: `Set piece "${name}" sale price cannot be negative`,
+        pieces: [],
+      };
+    }
+
+    const hasWeight =
+      rawWeight !== "" && rawWeight !== undefined && rawWeight !== null;
+    const weight = hasWeight ? Number(rawWeight) : null;
+    if (hasWeight && (!Number.isFinite(weight) || weight < 0)) {
+      return {
+        valid: false,
+        message: `Set piece "${name}" weight cannot be negative`,
+        pieces: [],
+      };
+    }
+
+    normalized.push({ name, price, salePrice, weight });
+  }
+
+  if (isEnabled && normalized.length === 0) {
+    return {
+      valid: false,
+      message: "Please add at least one set piece when selling set pieces separately is enabled",
+      pieces: [],
+    };
+  }
+
+  return { valid: true, pieces: normalized };
+};
 
 const uploadProductImage = async (file) => {
   const result = await cloudinary.uploader.upload(file.path, {
@@ -57,9 +153,23 @@ const addProduct = async (req, res) => {
       preorder,
       weight,
       fitLength,
+      sellPiecesSeparately,
+      setPieces,
     } = req.body;
 
     const singleDrop = parseBooleanField(isSingleDrop);
+    const allowSeparatePieces = parseBooleanField(sellPiecesSeparately);
+    const parsedSetPieces = parseAndValidateSetPieces(
+      setPieces,
+      allowSeparatePieces,
+    );
+
+    if (!parsedSetPieces.valid) {
+      return res.json({
+        success: false,
+        message: parsedSetPieces.message,
+      });
+    }
 
     if (!singleDrop && (!section || !String(section).trim())) {
       return res.json({
@@ -122,6 +232,8 @@ const addProduct = async (req, res) => {
       image: imagesData,
       weight: Number(weight) || 0,
       fitLength: parseArrayField(fitLength),
+      sellPiecesSeparately: allowSeparatePieces,
+      setPieces: parsedSetPieces.pieces,
       date: Date.now(),
     };
 
@@ -159,6 +271,8 @@ const updateProduct = async (req, res) => {
       soldOut,
       weight,
       fitLength,
+      sellPiecesSeparately,
+      setPieces,
     } = req.body;
 
     const product = await productModel.findById(id);
@@ -171,6 +285,25 @@ const updateProduct = async (req, res) => {
       typeof isSingleDrop !== "undefined"
         ? parseBooleanField(isSingleDrop)
         : Boolean(product.isSingleDrop);
+
+    const nextSellPiecesSeparately =
+      typeof sellPiecesSeparately !== "undefined"
+        ? parseBooleanField(sellPiecesSeparately)
+        : Boolean(product.sellPiecesSeparately);
+
+    const candidateSetPieces =
+      typeof setPieces !== "undefined" ? setPieces : product.setPieces;
+    const parsedSetPieces = parseAndValidateSetPieces(
+      candidateSetPieces,
+      nextSellPiecesSeparately,
+    );
+
+    if (!parsedSetPieces.valid) {
+      return res.json({
+        success: false,
+        message: parsedSetPieces.message,
+      });
+    }
 
     let resolvedSection;
     let resolvedSectionId;
@@ -232,6 +365,13 @@ const updateProduct = async (req, res) => {
       ...(typeof salePrice !== "undefined" && { salePrice: Number(salePrice) }),
       ...(typeof weight !== "undefined" && { weight: Number(weight) }),
       ...(fitLength && { fitLength: parseArrayField(fitLength) }),
+      ...(typeof sellPiecesSeparately !== "undefined" && {
+        sellPiecesSeparately: nextSellPiecesSeparately,
+      }),
+      ...((typeof setPieces !== "undefined" ||
+        typeof sellPiecesSeparately !== "undefined") && {
+        setPieces: parsedSetPieces.pieces,
+      }),
     };
 
     const currentImages = Array.isArray(product.image)

@@ -8,6 +8,10 @@ import { toast } from "react-toastify";
 import { Link } from "react-router-dom";
 import { trackOrderPlaced, updateMetaAdvancedMatching } from "../utils/metaPixel";
 import { trackOrderPlaced as trackOrderPlacedTT } from "../utils/tiktokPixel";
+import {
+  resolveProductOptionPricing,
+  SET_PIECE_KEY,
+} from "../utils/setPieceHelpers";
 
 const PAYSTACK_PUBLIC_KEY = import.meta.env.VITE_PAYSTACK_KEY;
 
@@ -206,6 +210,7 @@ const PlaceOrder = () => {
                 const cartMeasurements = parseCartMeasurements(mKey);
                 const {
                   [CUSTOM_COLOR_NOTE_KEY]: customColorNote,
+                  [SET_PIECE_KEY]: setPiece,
                   note,
                   ...measurements
                 } = cartMeasurements;
@@ -215,9 +220,10 @@ const PlaceOrder = () => {
                 const customColorFee = isCustomColor(color)
                   ? CUSTOM_COLOR_FEE
                   : 0;
-                const unitPrice = product.onSale
-                  ? product.salePrice
-                  : product.price;
+                const { unitPrice } = resolveProductOptionPricing(
+                  product,
+                  setPiece,
+                );
 
                 orderItems.push({
                   _id: itemId,
@@ -226,6 +232,7 @@ const PlaceOrder = () => {
                   image: product.image,
                   size,
                   color,
+                  setPiece: setPiece || "",
                   measurements,
                   note: customColorNote || note || "",
                   customColorNote: customColorNote || note || "",

@@ -124,6 +124,7 @@ const AddedToCartModal = ({
                   {summary.name}
                 </p>
                 <div className="text-gray-600 text-xs mt-1 space-y-0.5">
+                  {summary.setPiece && <p>Option: {summary.setPiece}</p>}
                   {summary.size && <p>Size: {summary.size}</p>}
                   {summary.color && (
                     <p>

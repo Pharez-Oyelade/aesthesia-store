@@ -92,6 +92,8 @@ const RelatedProducts = ({
             onSale={item.onSale}
             salePrice={item.salePrice}
             soldOut={item.soldOut}
+            sellPiecesSeparately={item.sellPiecesSeparately}
+            setPieces={item.setPieces}
             isSingleDrop={Boolean(item.isSingleDrop || !item.section)}
           />
         ))}

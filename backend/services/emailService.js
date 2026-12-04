@@ -1,4 +1,8 @@
 import { Resend } from "resend";
+import {
+  getOrderItemSetPiece,
+  SET_PIECE_KEY,
+} from "../utils/setPieceHelpers.js";
 
 function isEmailNotificationsEnabled() {
   return process.env.EMAIL_NOTIFICATIONS_ENABLED === "true";
@@ -155,6 +159,75 @@ async function sendEmail({ to, subject, html }) {
 
 // --- EMAIL TEMPLATES ---
 
+function escapeHtml(value = "") {
+  return String(value)
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;")
+    .replace(/'/g, "&#39;");
+}
+
+function formatOrderItemDetailsHtml(item) {
+  const details = [];
+  const setPiece = getOrderItemSetPiece(item);
+
+  if (setPiece) {
+    const isFullSet = setPiece.toLowerCase() === "full set";
+    const badgeBg = isFullSet ? "#e0f2fe" : "#fef3c7";
+    const badgeColor = isFullSet ? "#0369a1" : "#92400e";
+    const badgeLabel = isFullSet
+      ? "Full Set"
+      : `Piece: ${escapeHtml(setPiece)}`;
+    details.push(
+      `<div style="margin-top: 4px;"><span style="display: inline-block; background: ${badgeBg}; color: ${badgeColor}; font-size: 12px; font-weight: 600; padding: 2px 8px; border-radius: 999px;">${badgeLabel}</span></div>`,
+    );
+  }
+
+  const variantParts = [];
+  if (item.size) variantParts.push(`Size: ${escapeHtml(item.size)}`);
+  if (item.color) variantParts.push(`Color: ${escapeHtml(item.color)}`);
+  if (item.measurements?.fitLength) {
+    variantParts.push(`Length: ${escapeHtml(item.measurements.fitLength)}`);
+  }
+  if (variantParts.length > 0) {
+    details.push(
+      `<div style="font-size: 13px; color: #4b5563; margin-top: 4px;">${variantParts.join(" · ")}</div>`,
+    );
+  }
+
+  const customNote =
+    item.customColorNote ||
+    item.note ||
+    item.measurements?.customColorNote ||
+    "";
+  if (customNote) {
+    details.push(
+      `<div style="font-size: 12px; color: #991b1b; margin-top: 2px;">Custom color note: ${escapeHtml(customNote)}</div>`,
+    );
+  }
+
+  const bodyMeasurements = Object.entries(item.measurements || {})
+    .filter(
+      ([key, value]) =>
+        key !== "customColorNote" &&
+        key !== "note" &&
+        key !== "fitLength" &&
+        key !== SET_PIECE_KEY &&
+        value,
+    )
+    .map(([k, v]) => `${escapeHtml(k)}: ${escapeHtml(v)}`)
+    .join(", ");
+
+  if (bodyMeasurements) {
+    details.push(
+      `<div style="font-size: 12px; color: #6b7280; margin-top: 2px;">Measurements: ${bodyMeasurements}</div>`,
+    );
+  }
+
+  return details.join("");
+}
+
 function orderConfirmationTemplate(order) {
   const itemsList = (order.items || [])
     .map(
@@ -164,9 +237,10 @@ function orderConfirmationTemplate(order) {
           <div style="font-weight: 500; color: #111827; margin-bottom: 4px;">${
             it.name || it.title
           }</div>
+          ${formatOrderItemDetailsHtml(it)}
           ${
             it.description
-              ? `<div style="font-size: 13px; color: #6b7280;">${it.description}</div>`
+              ? `<div style="font-size: 13px; color: #6b7280; margin-top: 4px;">${it.description}</div>`
               : ""
           }
         </td>
@@ -565,6 +639,7 @@ function adminOrderConfirmationTemplate(order) {
           <div style="font-weight: 500; color: #111827;">${
             it.name || it.title
           }</div>
+          ${formatOrderItemDetailsHtml(it)}
           ${
             it.sku
               ? `<div style="font-size: 12px; color: #9ca3af; margin-top: 2px;">SKU: ${it.sku}</div>`

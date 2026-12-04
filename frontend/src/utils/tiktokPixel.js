@@ -1,3 +1,5 @@
+import { resolveProductOptionPricing } from "./setPieceHelpers";
+
 const TTQ_CURRENCY = "NGN";
 
 const cleanPayload = (payload) =>
@@ -5,18 +7,16 @@ const cleanPayload = (payload) =>
     Object.entries(payload).filter(([, value]) => value !== undefined),
   );
 
-const getProductPrice = (product) => {
-  const price = product?.onSale ? product.salePrice : product?.price;
-  const numericPrice = Number(price);
-
-  return Number.isFinite(numericPrice) ? numericPrice : 0;
+const getProductPrice = (product, setPiece = "") => {
+  const { unitPrice } = resolveProductOptionPricing(product, setPiece);
+  return Number.isFinite(unitPrice) ? unitPrice : 0;
 };
 
 const getProductId = (product) => product?._id || product?.id;
 
-export const buildProductPayload = (product, quantity = 1) => {
+export const buildProductPayload = (product, quantity = 1, options = {}) => {
   const productId = getProductId(product);
-  const itemPrice = getProductPrice(product);
+  const itemPrice = getProductPrice(product, options.setPiece);
   const itemQuantity = Number(quantity) || 1;
 
   return cleanPayload({
@@ -48,7 +48,7 @@ export const buildCartPayload = (cartItems, products) => {
         content_id: getProductId(product),
         content_name: product.name,
         quantity: Number(item.quantity) || 1,
-        price: getProductPrice(product),
+        price: getProductPrice(product, item.setPiece),
       };
     })
     .filter(Boolean);
@@ -89,9 +89,9 @@ export const trackViewContent = (product) => {
   window.ttq.track("ViewContent", buildProductPayload(product));
 };
 
-export const trackAddToCart = (product, quantity) => {
+export const trackAddToCart = (product, quantity, options) => {
   if (typeof window === "undefined" || !window.ttq || !product) return;
-  window.ttq.track("AddToCart", buildProductPayload(product, quantity));
+  window.ttq.track("AddToCart", buildProductPayload(product, quantity, options));
 };
 
 export const trackInitiateCheckout = (cartItems, products) => {
