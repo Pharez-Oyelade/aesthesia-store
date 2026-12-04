@@ -99,12 +99,12 @@ const Orders = ({ token }) => {
   }, [token]);
 
   return (
-    <div className="w-full mx-[25%] sm:mx-[28%] py-8">
-      <h3 className="text-3xl font-bold text-red-700 mb-8">Orders</h3>
-      <div className="flex flex-col gap-6">
+    <div className="w-full max-w-6xl mx-auto py-2 sm:py-4">
+      <h3 className="text-2xl sm:text-3xl font-bold text-red-700 mb-6 sm:mb-8">Orders</h3>
+      <div className="flex flex-col gap-4 sm:gap-6">
         {orders.map((order, index) => (
           <div
-            className="bg-white shadow-lg rounded-2xl p-8 border border-gray-100 flex flex-col md:grid md:grid-cols-[0.5fr_2fr_1fr_1fr_1fr] gap-6 items-start"
+            className="bg-white shadow-lg rounded-2xl p-4 sm:p-8 border border-gray-100 flex flex-col md:grid md:grid-cols-[0.5fr_2fr_1fr_1fr_1fr] gap-4 sm:gap-6 items-start"
             key={index}
           >
             <img

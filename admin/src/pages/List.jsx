@@ -24,6 +24,7 @@ import {
   MAX_PRODUCT_IMAGES,
   createEmptyProductImages,
 } from "../utils/productImageUtils";
+import { useScrollLock } from "../hooks/useScrollLock";
 
 const List = ({ token }) => {
   const [list, setList] = useState([]);
@@ -59,6 +60,8 @@ const List = ({ token }) => {
   const [isSaving, setIsSaving] = useState(false);
 
   const FEATURE_EDIT_PRODUCTS = true;
+
+  useScrollLock(Boolean(editProduct) || Boolean(showConfirm && selectedProduct));
 
   const fetchList = async () => {
     try {
@@ -167,7 +170,7 @@ const List = ({ token }) => {
 
   return (
     <>
-      <div className="bg-white shadow-xl rounded-2xl p-8 border border-gray-100 mx-[25%] sm:mx-[28%] w-full">
+      <div className="bg-white shadow-xl rounded-2xl p-4 sm:p-8 border border-gray-100 max-w-6xl mx-auto w-full">
         <div className="flex items-center justify-between">
           <p className="mb-4 text-2xl font-bold text-red-700">
             All Products List
@@ -348,10 +351,10 @@ const List = ({ token }) => {
       {/* ........... EDIT PRODUCTS MODAL .............. */}
       {editProduct && (
         <div
-          className="fixed inset-0 z-100 flex items-center justify-center bg-transparent bg-opacity-50 overflow-auto"
+          className="fixed inset-0 z-100 flex items-center justify-center bg-black/40 p-3 sm:p-4 overflow-y-auto overscroll-contain"
           style={{ backdropFilter: "blur(2px)" }}
         >
-          <div className="bg-white rounded-2xl shadow-2xl p-8 w-full max-w-2xl relative my-auto max-h-[90vh] overflow-y-auto">
+          <div className="bg-white rounded-2xl shadow-2xl p-5 sm:p-8 w-full max-w-2xl relative my-auto max-h-[90vh] overflow-y-auto overscroll-contain">
             <button
               className="absolute top-3 right-3 text-gray-400 hover:text-red-600 text-2xl font-bold"
               onClick={() => setEditProduct(null)}
@@ -785,10 +788,10 @@ const List = ({ token }) => {
       {/* Confirmation Dialog */}
       {showConfirm && selectedProduct && (
         <div
-          className="fixed inset-0 z-50 flex items-center justify-center bg-black/40"
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4 overscroll-contain"
           style={{ backdropFilter: "blur(2px)" }}
         >
-          <div className="bg-white rounded-2xl shadow-xl p-8 w-full max-w-sm flex flex-col items-center">
+          <div className="bg-white rounded-2xl shadow-xl p-6 sm:p-8 w-full max-w-sm max-h-[90vh] overflow-y-auto flex flex-col items-center">
             <img
               src={selectedProduct.image[0]?.url}
               alt={selectedProduct.name}
