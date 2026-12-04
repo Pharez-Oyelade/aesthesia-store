@@ -5,6 +5,8 @@ import { toast } from "react-toastify";
 import { FaSearch } from "react-icons/fa";
 import { IoClose } from "react-icons/io5";
 import ArrayInput from "../components/ArrayInput";
+import CollectionSelect from "../components/CollectionSelect";
+import { resolveSectionDisplay } from "../utils/sectionUtils";
 import { getOptimizedUrl } from "../utils/cloudinaryHelper";
 import { assets } from "../assets/assets";
 
@@ -134,9 +136,12 @@ const List = ({ token }) => {
 
     const q = search.toLowerCase().trim();
     if (!q) return true;
+    const { label, parentDoc } = resolveSectionDisplay(item, availableSections);
     return (
       (item.name || "").toLowerCase().includes(q) ||
       (item.section || "").toLowerCase().includes(q) ||
+      label.toLowerCase().includes(q) ||
+      (parentDoc?.name || "").toLowerCase().includes(q) ||
       (isDrop &&
         ("single drop".includes(q) ||
           "single-drop".includes(q) ||
@@ -213,9 +218,22 @@ const List = ({ token }) => {
                   <span className="inline-block px-2.5 py-0.5 text-xs font-semibold rounded-full bg-amber-100 text-amber-800">
                     Single Drop
                   </span>
-                ) : (
-                  <p>{item.section}</p>
-                )}
+                ) : (() => {
+                  const { parentDoc, sectionDoc, isSubcollection } =
+                    resolveSectionDisplay(item, availableSections);
+                  return isSubcollection && parentDoc ? (
+                    <div className="flex flex-col">
+                      <span className="text-[11px] font-semibold uppercase tracking-wide text-gray-400">
+                        {parentDoc.name}
+                      </span>
+                      <span className="text-sm font-medium text-gray-800">
+                        {sectionDoc?.name || item.section}
+                      </span>
+                    </div>
+                  ) : (
+                    <p>{sectionDoc?.name || item.section}</p>
+                  );
+                })()}
               </div>
               <p className="flex items-center gap-1 font-semibold text-red-700">
                 {currency}
@@ -231,6 +249,10 @@ const List = ({ token }) => {
                 {FEATURE_EDIT_PRODUCTS && (
                   <button
                     onClick={() => {
+                      const { sectionDoc } = resolveSectionDisplay(
+                        item,
+                        availableSections,
+                      );
                       setEditProduct(item);
                       setEditImages(createEmptyProductImages());
                       setEditFields({
@@ -238,7 +260,11 @@ const List = ({ token }) => {
                         description: item.description || "",
                         specificDetails: item.specificDetails || "",
                         price: item.price || "",
-                        section: item.section || "",
+                        section:
+                          item.sectionId ||
+                          sectionDoc?._id ||
+                          item.section ||
+                          "",
                         isSingleDrop: Boolean(item.isSingleDrop || !item.section),
                         weight: item.weight || "",
                         // store colors as array
@@ -428,28 +454,15 @@ const List = ({ token }) => {
                 {!editFields.isSingleDrop && (
                   <label className="font-medium mt-1">
                     Collection
-                    <select
-                      className="w-full px-3 py-2 border rounded-lg mt-1"
+                    <CollectionSelect
+                      sections={availableSections}
                       value={editFields.section || ""}
-                      onChange={(e) =>
-                        setEditFields((f) => ({ ...f, section: e.target.value }))
+                      onChange={(val) =>
+                        setEditFields((f) => ({ ...f, section: val }))
                       }
-                    >
-                      <option value="">Select a collection</option>
-                      {editFields.section &&
-                        !availableSections.some(
-                          (sec) => sec.name === editFields.section,
-                        ) && (
-                          <option value={editFields.section}>
-                            {editFields.section}
-                          </option>
-                        )}
-                      {availableSections.map((sec) => (
-                        <option key={sec._id} value={sec.name}>
-                          {sec.name}
-                        </option>
-                      ))}
-                    </select>
+                      placeholder="Select a collection"
+                      className="w-full px-3 py-2 border rounded-lg mt-1 font-normal"
+                    />
                   </label>
                 )}
               </div>

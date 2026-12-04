@@ -41,6 +41,12 @@ const productSchema = new mongoose.Schema({
     },
     default: "",
   },
+  sectionId: {
+    type: mongoose.Schema.Types.ObjectId,
+    ref: "Section",
+    default: null,
+    index: true,
+  },
   isSingleDrop: {
     type: Boolean,
     default: false,

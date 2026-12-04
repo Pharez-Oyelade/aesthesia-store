@@ -117,6 +117,10 @@ const App = () => {
                 path="/collection/:sectionName"
                 element={<CollectionPage />}
               />
+              <Route
+                path="/collection/:sectionName/:subSectionName"
+                element={<CollectionPage />}
+              />
               <Route path="/login" element={<Login />} />
               <Route path="/cart" element={<Cart />} />
               <Route path="/wishlist" element={<Wishlist />} />

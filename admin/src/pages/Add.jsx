@@ -2,6 +2,7 @@ import React, { useState, useEffect } from "react";
 import { assets } from "../assets/assets";
 import axios from "axios";
 import { toast } from "react-toastify";
+import CollectionSelect from "../components/CollectionSelect";
 
 const createEmptyProductImages = () =>
   Array(parseInt(import.meta.env.VITE_MAX_PRODUCT_IMAGES)).fill(false);
@@ -271,23 +272,18 @@ const Add = ({ token }) => {
           <label className="mb-2 font-semibold text-gray-700 block">
             Collection{!isSingleDrop && "*"}
           </label>
-          <select
-            onChange={(e) => setSection(e.target.value)}
+          <CollectionSelect
+            sections={availableSections}
             value={isSingleDrop ? "" : section}
+            onChange={setSection}
             disabled={isSingleDrop}
-            className="w-full px-4 py-2 rounded-lg border border-gray-300 focus:ring-2 focus:ring-red-200 outline-none transition disabled:bg-gray-100 disabled:text-gray-400 disabled:cursor-not-allowed"
-          >
-            <option value="">
-              {isSingleDrop
+            placeholder={
+              isSingleDrop
                 ? "Not required (Single Drop)"
-                : "Select a collection"}
-            </option>
-            {availableSections.map((sectionItem) => (
-              <option key={sectionItem._id} value={sectionItem._id}>
-                {sectionItem.name}
-              </option>
-            ))}
-          </select>
+                : "Select a collection"
+            }
+            className="w-full px-4 py-2 rounded-lg border border-gray-300 focus:ring-2 focus:ring-red-200 outline-none transition disabled:bg-gray-100 disabled:text-gray-400 disabled:cursor-not-allowed"
+          />
           {isSingleDrop && (
             <p className="text-xs text-amber-700 mt-1.5">
               This product will be published as a standalone single-drop.

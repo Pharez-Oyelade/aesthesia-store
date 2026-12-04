@@ -1,8 +1,7 @@
 import { v2 as cloudinary } from "cloudinary";
 
 import productModel from "../models/productModel.js";
-import sectionModel from "../models/sectionModel.js";
-import mongoose from "mongoose";
+import { resolveSectionReference } from "../utils/sectionHelpers.js";
 
 const MAX_PRODUCT_IMAGES = 6;
 const PRODUCT_IMAGE_FIELDS = Array.from(
@@ -17,22 +16,6 @@ const parseArrayField = (value) => {
 };
 
 const parseBooleanField = (value) => value === true || value === "true";
-
-/**
- * Resolves a section ObjectId or section name string to a stored collection name.
- * Returns null if an ObjectId was supplied that does not match any section.
- */
-const resolveSectionName = async (sectionValue) => {
-  const trimmed = String(sectionValue || "").trim();
-  if (!trimmed) return "";
-
-  if (mongoose.Types.ObjectId.isValid(trimmed)) {
-    const sectionDoc = await sectionModel.findById(trimmed);
-    return sectionDoc?.name || null;
-  }
-
-  return trimmed;
-};
 
 const uploadProductImage = async (file) => {
   const result = await cloudinary.uploader.upload(file.path, {
@@ -105,16 +88,19 @@ const addProduct = async (req, res) => {
 
     let imagesData = await getProductImagesFromRequest(req.files);
 
-    // Resolve collection name unless marked as single-drop
+    // Resolve collection name + sectionId unless marked as single-drop
     let sectionName = "";
+    let sectionId = null;
     if (!singleDrop) {
-      sectionName = await resolveSectionName(section);
-      if (sectionName === null) {
+      const resolved = await resolveSectionReference(section);
+      if (resolved === null) {
         return res.json({
           success: false,
           message: "Selected collection was not found",
         });
       }
+      sectionName = resolved.sectionName;
+      sectionId = resolved.sectionId;
     }
 
     const productData = {
@@ -127,6 +113,7 @@ const addProduct = async (req, res) => {
       salePrice: salePrice ? Number(salePrice) : 0,
       price: Number(price),
       section: sectionName,
+      sectionId,
       isSingleDrop: singleDrop,
       bestseller: bestseller === true || bestseller === "true" ? true : false,
       preorder: preorder === true || preorder === "true" ? true : false,
@@ -186,22 +173,26 @@ const updateProduct = async (req, res) => {
         : Boolean(product.isSingleDrop);
 
     let resolvedSection;
+    let resolvedSectionId;
     if (nextIsSingleDrop) {
       resolvedSection = "";
+      resolvedSectionId = null;
     } else if (typeof section !== "undefined") {
-      resolvedSection = await resolveSectionName(section);
-      if (resolvedSection === null) {
+      const resolved = await resolveSectionReference(section);
+      if (resolved === null) {
         return res.json({
           success: false,
           message: "Selected collection was not found",
         });
       }
-      if (!resolvedSection) {
+      if (!resolved.sectionName) {
         return res.json({
           success: false,
           message: "Collection is required unless product is a single-drop",
         });
       }
+      resolvedSection = resolved.sectionName;
+      resolvedSectionId = resolved.sectionId;
     } else if (!product.section || !String(product.section).trim()) {
       return res.json({
         success: false,
@@ -220,6 +211,9 @@ const updateProduct = async (req, res) => {
       }),
       ...(typeof resolvedSection !== "undefined" && {
         section: resolvedSection,
+      }),
+      ...(typeof resolvedSectionId !== "undefined" && {
+        sectionId: resolvedSectionId,
       }),
       ...(sizes && { sizes: parseArrayField(sizes) }),
       ...(colors && { colors: parseArrayField(colors) }),

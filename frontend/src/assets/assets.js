@@ -87,6 +87,7 @@ import color_bg from "./color_bg.webp";
 import iran_bg from "./iran_bg.webp";
 import rhythm_bg from "./rhythm_bg.webp";
 
+
 export const assets = {
   logo,
   logo_light,
