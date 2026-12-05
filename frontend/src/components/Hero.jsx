@@ -103,7 +103,7 @@ const mobileAdditionalSlides = [
     title: "Color Code Design Collection",
     subtitle: "A celebration of color. Shop the Color Code Design Collection",
     b_text: "SHOP NOW",
-    link: "/collection/the%20color%20code%20collection",
+    link: "/collection/the-color-code-design-collection",
   },
   {
     image: assets.haven_img,

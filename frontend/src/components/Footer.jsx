@@ -65,8 +65,7 @@ const Footer = () => {
             </li>
 
             <li className="cursor-pointer">
-              C
-              <Link to="/collection/the color code collection">
+              <Link to="/collection/the-color-code-design-collection">
                 Color Code Collection
               </Link>
             </li>
@@ -114,7 +113,7 @@ const Footer = () => {
         <hr />
         <p className="py-5 text-sm text-center">
           &copy; 2025{" "}
-          {new Date().getFullYear() > 2025 && `-${new Date().getFullYear()}`}
+          {new Date().getFullYear() > 2025 && `-${new Date().getFullYear()}`} 
           Aesthesia Haven - All Rights Reserved | website by{" "}
           <a
             className="text-red-600 font-bold underline"
