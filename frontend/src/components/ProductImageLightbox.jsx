@@ -11,6 +11,8 @@ import {
 import { getOptimizedUrl } from "../utils/cloudinaryHelper";
 
 const clamp = (value, min, max) => Math.min(Math.max(value, min), max);
+const DOUBLE_TAP_DELAY_MS = 300;
+const DOUBLE_TAP_DISTANCE_PX = 36;
 
 const ProductImageLightbox = ({
   isOpen,
@@ -34,6 +36,10 @@ const ProductImageLightbox = ({
   const panStartRef = useRef(null);
   const didPanRef = useRef(false);
   const lastPanAtRef = useRef(0);
+  const lastTouchInputAtRef = useRef(0);
+  const lastTouchGestureAtRef = useRef(0);
+  const lastTapRef = useRef(null);
+  const bodyLockRef = useRef({ locked: false, previousOverflow: "", previouslyFocused: null });
 
   const imageCount = images.length;
   const safeIndex =
@@ -41,6 +47,20 @@ const ProductImageLightbox = ({
   const hasMultiple = imageCount > 1;
   const currentImage = images[safeIndex];
   const fullUrl = currentImage?.url ? getOptimizedUrl(currentImage.url, 1600) : "";
+
+  const restoreBodyScrollAndFocus = useCallback(() => {
+    if (!bodyLockRef.current.locked) return;
+    const { previousOverflow, previouslyFocused } = bodyLockRef.current;
+    bodyLockRef.current = {
+      locked: false,
+      previousOverflow: "",
+      previouslyFocused: null,
+    };
+    document.body.style.overflow = previousOverflow;
+    if (previouslyFocused && previouslyFocused.isConnected) {
+      previouslyFocused.focus?.({ preventScroll: true });
+    }
+  }, []);
 
   const selectImage = useCallback(
     (idx) => {
@@ -62,11 +82,13 @@ const ProductImageLightbox = ({
     selectImage((safeIndex + 1) % imageCount);
   }, [hasMultiple, imageCount, safeIndex, selectImage]);
 
-  // Reset zoom and pan whenever the active image changes or lightbox closes.
+  // Reset zoom and pan only when changing images while open (not mid-close, to avoid exit scale jump).
   useEffect(() => {
+    if (!isOpen) return;
     setIsZoomed(false);
     setIsPanning(false);
     setZoomOrigin({ x: 50, y: 50 });
+    lastTapRef.current = null;
   }, [safeIndex, isOpen]);
 
   // Detect already-cached images immediately.
@@ -102,26 +124,37 @@ const ProductImageLightbox = ({
     });
   }, [isOpen, hasMultiple, safeIndex]);
 
-  // Lock page scroll and manage focus lifecycle when opening/closing.
+  // Lock page scroll while open; restore after exit animation completes (or on unmount).
   useEffect(() => {
     if (!isOpen) return undefined;
 
-    const previousOverflow = document.body.style.overflow;
-    const previouslyFocused = document.activeElement;
-    document.body.style.overflow = "hidden";
+    if (!bodyLockRef.current.locked) {
+      bodyLockRef.current = {
+        locked: true,
+        previousOverflow: document.body.style.overflow,
+        previouslyFocused: document.activeElement,
+      };
+      document.body.style.overflow = "hidden";
+    }
 
-    const focusTimer = window.requestAnimationFrame(() => {
-      closeButtonRef.current?.focus();
-    });
+    const isFinePointer =
+      typeof window !== "undefined" &&
+      window.matchMedia?.("(pointer: fine)")?.matches;
+
+    const focusTimer = isFinePointer
+      ? window.requestAnimationFrame(() => {
+          closeButtonRef.current?.focus({ preventScroll: true });
+        })
+      : null;
 
     return () => {
-      window.cancelAnimationFrame(focusTimer);
-      document.body.style.overflow = previousOverflow;
-      if (previouslyFocused && previouslyFocused.isConnected) {
-        previouslyFocused.focus?.();
+      if (focusTimer !== null) {
+        window.cancelAnimationFrame(focusTimer);
       }
     };
   }, [isOpen]);
+
+  useEffect(() => () => restoreBodyScrollAndFocus(), [restoreBodyScrollAndFocus]);
 
   // Keyboard shortcuts (Esc, Left/Right arrows, Tab focus trap).
   useEffect(() => {
@@ -184,20 +217,28 @@ const ProductImageLightbox = ({
     };
   };
 
-  const handleImageClick = (e) => {
-    e.stopPropagation();
-    if (didPanRef.current || Date.now() - lastPanAtRef.current < 120) {
-      didPanRef.current = false;
-      return;
-    }
-
+  const toggleZoomAtPoint = (clientX, clientY) => {
     if (isZoomed) {
       setIsZoomed(false);
       setZoomOrigin({ x: 50, y: 50 });
     } else {
-      setZoomOrigin(getRelativePoint(e.clientX, e.clientY));
+      setZoomOrigin(getRelativePoint(clientX, clientY));
       setIsZoomed(true);
     }
+  };
+
+  // Single-click zoom for desktop mouse; touch devices use 2x tap via handleTouchEnd.
+  const handleImageClick = (e) => {
+    e.stopPropagation();
+    if (Date.now() - lastTouchInputAtRef.current < 500) {
+      return;
+    }
+    if (didPanRef.current || Date.now() - lastPanAtRef.current < 150) {
+      didPanRef.current = false;
+      return;
+    }
+
+    toggleZoomAtPoint(e.clientX, e.clientY);
   };
 
   const handleToggleZoomButton = (e) => {
@@ -216,6 +257,7 @@ const ProductImageLightbox = ({
   };
 
   const handleTouchStart = (e) => {
+    lastTouchInputAtRef.current = Date.now();
     if (e.touches.length !== 1) return;
     const touch = e.touches[0];
 
@@ -234,10 +276,12 @@ const ProductImageLightbox = ({
     swipeStartRef.current = {
       x: touch.clientX,
       y: touch.clientY,
+      startedOnImage: e.target === imgRef.current,
     };
   };
 
   const handleTouchMove = (e) => {
+    lastTouchInputAtRef.current = Date.now();
     if (e.touches.length !== 1) return;
     const touch = e.touches[0];
 
@@ -251,6 +295,7 @@ const ProductImageLightbox = ({
       if (Math.abs(deltaX) > 4 || Math.abs(deltaY) > 4) {
         didPanRef.current = true;
         lastPanAtRef.current = Date.now();
+        lastTouchGestureAtRef.current = Date.now();
       }
 
       setZoomOrigin({
@@ -269,33 +314,103 @@ const ProductImageLightbox = ({
   };
 
   const handleTouchEnd = (e) => {
+    lastTouchInputAtRef.current = Date.now();
+
     if (isZoomed) {
       setIsPanning(false);
+      const hadPan = didPanRef.current;
       panStartRef.current = null;
-      if (didPanRef.current) {
+      didPanRef.current = false;
+
+      if (hadPan) {
         lastPanAtRef.current = Date.now();
-        didPanRef.current = false;
+        lastTouchGestureAtRef.current = Date.now();
+        lastTapRef.current = null;
+        return;
+      }
+
+      if (e.changedTouches.length > 0 && e.target === imgRef.current) {
+        const touch = e.changedTouches[0];
+        const now = Date.now();
+        const prevTap = lastTapRef.current;
+        if (
+          prevTap &&
+          now - prevTap.time <= DOUBLE_TAP_DELAY_MS &&
+          Math.hypot(touch.clientX - prevTap.x, touch.clientY - prevTap.y) <=
+            DOUBLE_TAP_DISTANCE_PX
+        ) {
+          lastTapRef.current = null;
+          lastTouchGestureAtRef.current = now;
+          toggleZoomAtPoint(touch.clientX, touch.clientY);
+        } else {
+          lastTapRef.current = { time: now, x: touch.clientX, y: touch.clientY };
+        }
       }
       return;
     }
 
-    if (!hasMultiple || !swipeStartRef.current || e.changedTouches.length === 0) {
-      swipeStartRef.current = null;
+    const start = swipeStartRef.current;
+    swipeStartRef.current = null;
+    if (!start || e.changedTouches.length === 0) {
       return;
     }
 
     const touch = e.changedTouches[0];
-    const deltaX = touch.clientX - swipeStartRef.current.x;
-    const deltaY = touch.clientY - swipeStartRef.current.y;
-    swipeStartRef.current = null;
+    const deltaX = touch.clientX - start.x;
+    const deltaY = touch.clientY - start.y;
 
-    if (Math.abs(deltaX) > 45 && Math.abs(deltaX) > Math.abs(deltaY) * 1.2) {
+    if (
+      hasMultiple &&
+      Math.abs(deltaX) > 45 &&
+      Math.abs(deltaX) > Math.abs(deltaY) * 1.2
+    ) {
+      lastTapRef.current = null;
+      lastTouchGestureAtRef.current = Date.now();
       if (deltaX < 0) {
         goToNext();
       } else {
         goToPrev();
       }
+      return;
     }
+
+    // 2x tap to zoom in on touch when tapping the image itself.
+    if (
+      start.startedOnImage &&
+      e.target === imgRef.current &&
+      Math.abs(deltaX) < 14 &&
+      Math.abs(deltaY) < 14
+    ) {
+      const now = Date.now();
+      const prevTap = lastTapRef.current;
+      if (
+        prevTap &&
+        now - prevTap.time <= DOUBLE_TAP_DELAY_MS &&
+        Math.hypot(touch.clientX - prevTap.x, touch.clientY - prevTap.y) <=
+          DOUBLE_TAP_DISTANCE_PX
+      ) {
+        lastTapRef.current = null;
+        lastTouchGestureAtRef.current = now;
+        toggleZoomAtPoint(touch.clientX, touch.clientY);
+      } else {
+        lastTapRef.current = { time: now, x: touch.clientX, y: touch.clientY };
+      }
+    }
+  };
+
+  const handleBackdropClick = () => {
+    if (Date.now() - lastTouchGestureAtRef.current < 320) {
+      return;
+    }
+    onClose();
+  };
+
+  const handleExitComplete = () => {
+    setIsZoomed(false);
+    setIsPanning(false);
+    setZoomOrigin({ x: 50, y: 50 });
+    lastTapRef.current = null;
+    restoreBodyScrollAndFocus();
   };
 
   if (typeof document === "undefined") return null;
@@ -303,7 +418,7 @@ const ProductImageLightbox = ({
   const isLoading = Boolean(fullUrl) && loadedUrl !== fullUrl;
 
   return createPortal(
-    <AnimatePresence>
+    <AnimatePresence onExitComplete={handleExitComplete}>
       {isOpen && currentImage && (
         <Motion.div
           ref={dialogRef}
@@ -312,10 +427,14 @@ const ProductImageLightbox = ({
           aria-label={`${productName} expanded image view`}
           initial={{ opacity: 0 }}
           animate={{ opacity: 1 }}
-          exit={{ opacity: 0, pointerEvents: "none", transition: { duration: 0.15 } }}
-          transition={{ duration: 0.2 }}
-          onClick={onClose}
-          className="fixed inset-0 z-[1000] bg-black/92 backdrop-blur-md flex flex-col select-none"
+          exit={{
+            opacity: 0,
+            pointerEvents: "none",
+            transition: { duration: 0.2, ease: [0.22, 1, 0.36, 1] },
+          }}
+          transition={{ duration: 0.2, ease: [0.22, 1, 0.36, 1] }}
+          onClick={handleBackdropClick}
+          className="fixed inset-0 z-[1000] bg-black/95 flex flex-col select-none overscroll-contain will-change-[opacity]"
         >
           {/* Top bar */}
           <div
@@ -323,7 +442,7 @@ const ProductImageLightbox = ({
             className="shrink-0 z-20 flex items-center justify-between gap-4 px-4 sm:px-6 py-3 sm:py-4 text-white"
           >
             <div className="flex items-center gap-3 min-w-0">
-              <span className="shrink-0 rounded-full bg-white/12 px-3 py-1 text-xs sm:text-sm font-medium tracking-wide text-white/95">
+              <span className="shrink-0 rounded-full bg-white/15 px-3 py-1 text-xs sm:text-sm font-medium tracking-wide text-white/95">
                 {safeIndex + 1} / {imageCount}
               </span>
               <p className="truncate text-sm sm:text-base font-medium text-white/90">
@@ -335,7 +454,7 @@ const ProductImageLightbox = ({
               <button
                 type="button"
                 onClick={handleToggleZoomButton}
-                className="w-10 h-10 rounded-full bg-white/12 hover:bg-white/22 text-white flex items-center justify-center transition cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-white"
+                className="w-10 h-10 rounded-full bg-white/15 hover:bg-white/25 text-white flex items-center justify-center transition cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-white"
                 aria-label={isZoomed ? "Zoom out" : "Zoom in"}
                 title={isZoomed ? "Zoom out" : "Zoom in"}
               >
@@ -353,7 +472,7 @@ const ProductImageLightbox = ({
                   e.stopPropagation();
                   onClose();
                 }}
-                className="w-10 h-10 rounded-full bg-white/12 hover:bg-white/22 text-white flex items-center justify-center transition cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-white"
+                className="w-10 h-10 rounded-full bg-white/15 hover:bg-white/25 text-white flex items-center justify-center transition cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-white"
                 aria-label="Close expanded image view"
                 title="Close (Esc)"
               >
@@ -367,7 +486,7 @@ const ProductImageLightbox = ({
             onTouchStart={handleTouchStart}
             onTouchMove={handleTouchMove}
             onTouchEnd={handleTouchEnd}
-            className="relative flex-1 min-h-0 w-full flex items-center justify-center px-3 sm:px-16 py-2 overflow-hidden"
+            className="relative flex-1 min-h-0 w-full flex items-center justify-center px-3 sm:px-16 py-2 overflow-hidden touch-none"
           >
             {hasMultiple && (
               <button
@@ -376,7 +495,7 @@ const ProductImageLightbox = ({
                   e.stopPropagation();
                   goToPrev();
                 }}
-                className="absolute left-2 sm:left-5 top-1/2 -translate-y-1/2 z-20 w-10 h-10 sm:w-12 sm:h-12 rounded-full bg-black/50 hover:bg-black/75 border border-white/15 text-white flex items-center justify-center backdrop-blur-sm transition cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-white"
+                className="absolute left-2 sm:left-5 top-1/2 -translate-y-1/2 z-20 w-10 h-10 sm:w-12 sm:h-12 rounded-full bg-black/55 hover:bg-black/80 border border-white/15 text-white flex items-center justify-center transition cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-white"
                 aria-label="Previous image"
                 title="Previous (Left Arrow)"
               >
@@ -404,7 +523,7 @@ const ProductImageLightbox = ({
                 onClick={handleImageClick}
                 onLoad={() => setLoadedUrl(fullUrl)}
                 onError={() => setLoadedUrl(fullUrl)}
-                initial={{ opacity: 0.6, scale: 0.98 }}
+                initial={{ opacity: 0.75, scale: 0.98 }}
                 animate={{ opacity: 1, scale: isZoomed ? 2 : 1 }}
                 transition={
                   isPanning
@@ -418,7 +537,7 @@ const ProductImageLightbox = ({
                   hasMultiple
                     ? "max-h-[calc(100dvh-11.5rem)] sm:max-h-[calc(100dvh-12.5rem)]"
                     : "max-h-[calc(100dvh-6.5rem)] sm:max-h-[calc(100dvh-7.5rem)]"
-                } object-contain rounded-lg shadow-2xl ${
+                } object-contain rounded-lg shadow-2xl will-change-transform ${
                   isZoomed ? "cursor-zoom-out" : "cursor-zoom-in"
                 }`}
               />
@@ -431,7 +550,7 @@ const ProductImageLightbox = ({
                   e.stopPropagation();
                   goToNext();
                 }}
-                className="absolute right-2 sm:right-5 top-1/2 -translate-y-1/2 z-20 w-10 h-10 sm:w-12 sm:h-12 rounded-full bg-black/50 hover:bg-black/75 border border-white/15 text-white flex items-center justify-center backdrop-blur-sm transition cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-white"
+                className="absolute right-2 sm:right-5 top-1/2 -translate-y-1/2 z-20 w-10 h-10 sm:w-12 sm:h-12 rounded-full bg-black/55 hover:bg-black/80 border border-white/15 text-white flex items-center justify-center transition cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-white"
                 aria-label="Next image"
                 title="Next (Right Arrow)"
               >
