@@ -71,8 +71,8 @@ const Product = () => {
 
   const [productData, setProductData] = useState(null);
   const [selectedImageIndex, setSelectedImageIndex] = useState(0);
-  const [isImageModalOpen, setIsImageModalOpen] = useState(false);
-  const [isSizeGuideOpen, setIsSizeGuideOpen] = useState(false);
+  const [lightboxMode, setLightboxMode] = useState(null); // "image" | "size-guide" | null
+  const [activeLightboxMode, setActiveLightboxMode] = useState("image");
   const [size, setSize] = useState("");
   const [color, setColor] = useState("");
   const [fitLength, setFitLength] = useState("");
@@ -110,13 +110,26 @@ const Product = () => {
       : 0;
   const image = productImages[activeImageIndex]?.url || "";
 
-  const closeImageModal = useCallback(() => {
-    setIsImageModalOpen(false);
+  const sizeGuideImages = useMemo(
+    () => [{ url: assets.size_chart }],
+    [],
+  );
+
+  const openImageModal = useCallback(() => {
+    setActiveLightboxMode("image");
+    setLightboxMode("image");
   }, []);
 
-  const closeSizeGuideModal = useCallback(() => {
-    setIsSizeGuideOpen(false);
+  const openSizeGuideModal = useCallback(() => {
+    setActiveLightboxMode("size-guide");
+    setLightboxMode("size-guide");
   }, []);
+
+  const closeLightboxModal = useCallback(() => {
+    setLightboxMode(null);
+  }, []);
+
+  const noopSelectIndex = useCallback(() => {}, []);
 
   const closeAddedModal = useCallback(() => {
     setAddedToCartSummary(null);
@@ -164,7 +177,7 @@ const Product = () => {
           <div className="flex flex-col items-center">
             <button
               type="button"
-              onClick={() => setIsSizeGuideOpen(true)}
+              onClick={openSizeGuideModal}
               aria-label="View full size Aesthesia size guide chart"
               className="group relative w-full max-w-2xl mx-auto rounded-lg overflow-hidden cursor-zoom-in focus:outline-none focus-visible:ring-2 focus-visible:ring-[#691110]"
             >
@@ -204,8 +217,7 @@ const Product = () => {
       }
       setProductData(prod || null);
       setSelectedImageIndex(0);
-      setIsImageModalOpen(false);
-      setIsSizeGuideOpen(false);
+      setLightboxMode(null);
       setAddedToCartSummary(null);
       setSize("");
       setColor("");
@@ -582,7 +594,7 @@ const Product = () => {
                 {image ? (
                   <button
                     type="button"
-                    onClick={() => setIsImageModalOpen(true)}
+                    onClick={openImageModal}
                     className="relative w-full h-full cursor-zoom-in focus:outline-none focus-visible:ring-2 focus-visible:ring-[#691110] rounded-2xl overflow-hidden block"
                     aria-label={`View full size image of ${productData.name}`}
                   >
@@ -1507,14 +1519,24 @@ const Product = () => {
       </div>
 
       <ProductImageLightbox
-        isOpen={isSizeGuideOpen || isImageModalOpen}
-        images={isSizeGuideOpen ? [{ url: assets.size_chart }] : productImages}
-        currentIndex={isSizeGuideOpen ? 0 : activeImageIndex}
-        productName={
-          isSizeGuideOpen ? "Aesthesia Size Guide" : productData.name
+        isOpen={Boolean(lightboxMode)}
+        images={
+          activeLightboxMode === "size-guide" ? sizeGuideImages : productImages
         }
-        onClose={isSizeGuideOpen ? closeSizeGuideModal : closeImageModal}
-        onSelectIndex={isSizeGuideOpen ? () => {} : setSelectedImageIndex}
+        currentIndex={
+          activeLightboxMode === "size-guide" ? 0 : activeImageIndex
+        }
+        productName={
+          activeLightboxMode === "size-guide"
+            ? "Aesthesia Size Guide"
+            : productData.name
+        }
+        onClose={closeLightboxModal}
+        onSelectIndex={
+          activeLightboxMode === "size-guide"
+            ? noopSelectIndex
+            : setSelectedImageIndex
+        }
       />
 
       <AddedToCartModal
