@@ -1,4 +1,5 @@
 import React, { useContext } from "react";
+import { BeatLoader } from "react-spinners";
 import { shopContext } from "../context/ShopContext";
 import { Link } from "react-router-dom";
 import { IoMdHeartDislike } from "react-icons/io";
@@ -38,11 +39,30 @@ const Wishlist = () => {
     }
   };
 
+  if (!wishlist.length) {
+    return (
+      <div className="p-8 text-center">
+        <h2 className="text-2xl font-semibold mb-4">Your wishlist is empty</h2>
+        <Link to="/collection" className="text-red-600 underline">
+          Browse products
+        </Link>
+      </div>
+    );
+  }
+
+  if (productsLoading) {
+    return (
+      <div className="flex justify-center items-center min-h-[40vh]">
+        <BeatLoader color="#b90606" />
+      </div>
+    );
+  }
+
   const visibleWishlist = wishlist.filter((id) =>
     products.some((p) => p._id === id)
   );
 
-  if (!productsLoading && !visibleWishlist.length) {
+  if (!visibleWishlist.length) {
     return (
       <div className="p-8 text-center">
         <h2 className="text-2xl font-semibold mb-4">Your wishlist is empty</h2>

@@ -1,4 +1,5 @@
 import React, { useContext, useState } from "react";
+import { BeatLoader } from "react-spinners";
 import { assets } from "../assets/assets";
 import { shopContext } from "../context/ShopContext";
 import { Link } from "react-router-dom";
@@ -88,6 +89,14 @@ const Cart = () => {
     trackInitiateCheckoutTT(cartData, products);
     navigate("/place-order");
   };
+
+  if (productsLoading && Object.keys(cartItems).length > 0) {
+    return (
+      <div className="flex justify-center items-center min-h-[40vh]">
+        <BeatLoader color="#b90606" />
+      </div>
+    );
+  }
 
   if (cartData.length === 0) {
     return (
