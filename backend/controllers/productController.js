@@ -1,4 +1,5 @@
 import { v2 as cloudinary } from "cloudinary";
+import mongoose from "mongoose";
 
 import productModel from "../models/productModel.js";
 import { resolveSectionReference } from "../utils/sectionHelpers.js";
@@ -7,6 +8,11 @@ import {
   deriveMeasurementFieldName,
   sanitizeMeasurementKey,
 } from "../utils/measurementHelpers.js";
+import {
+  isValidObjectIdString,
+  resolveUniqueProductSlug,
+  slugifyProductName,
+} from "../utils/productSlugHelpers.js";
 import {
   MAX_PRODUCT_IMAGES,
   PRODUCT_IMAGE_FIELDS,
@@ -19,6 +25,27 @@ const parseArrayField = (value) => {
 };
 
 const parseBooleanField = (value) => value === true || value === "true";
+
+const generateUniqueProductSlug = async ({
+  desiredSlug = "",
+  name = "",
+  excludeId = null,
+}) => {
+  const query = {
+    slug: { $type: "string" },
+    ...(excludeId && mongoose.Types.ObjectId.isValid(excludeId)
+      ? { _id: { $ne: excludeId } }
+      : {}),
+  };
+  const existingDocs = await productModel.find(query).select("slug").lean();
+  const existingSlugs = existingDocs.map((doc) => doc.slug);
+
+  return resolveUniqueProductSlug({
+    desiredSlug,
+    name,
+    existingSlugs,
+  });
+};
 
 const parseAndValidateSetPieces = (rawValue, isEnabled) => {
   let list = [];
@@ -218,6 +245,7 @@ const addProduct = async (req, res) => {
     // edit added for sale flow
     const {
       name,
+      slug,
       tagline,
       price,
       description,
@@ -313,8 +341,14 @@ const addProduct = async (req, res) => {
       sectionId = resolved.sectionId;
     }
 
+    const resolvedSlug = await generateUniqueProductSlug({
+      desiredSlug: slug,
+      name,
+    });
+
     const productData = {
       name,
+      slug: resolvedSlug,
       description,
       tagline,
       specificDetails,
@@ -358,6 +392,7 @@ const updateProduct = async (req, res) => {
     const {
       id,
       name,
+      slug,
       description,
       tagline,
       specificDetails,
@@ -460,8 +495,44 @@ const updateProduct = async (req, res) => {
       });
     }
 
+    let resolvedSlug;
+    if (typeof slug !== "undefined") {
+      const trimmedSlug = String(slug || "").trim();
+      if (trimmedSlug) {
+        const normalizedSlug = slugifyProductName(trimmedSlug);
+        if (!normalizedSlug) {
+          return res.json({
+            success: false,
+            message: "Slug must contain alphanumeric characters",
+          });
+        }
+        const conflict = await productModel
+          .findOne({ slug: normalizedSlug, _id: { $ne: id } })
+          .select("_id name")
+          .lean();
+        if (conflict) {
+          return res.json({
+            success: false,
+            message: `Slug "${normalizedSlug}" is already in use by "${conflict.name}"`,
+          });
+        }
+        resolvedSlug = normalizedSlug;
+      } else {
+        resolvedSlug = await generateUniqueProductSlug({
+          name: name || product.name,
+          excludeId: id,
+        });
+      }
+    } else if (!product.slug) {
+      resolvedSlug = await generateUniqueProductSlug({
+        name: name || product.name,
+        excludeId: id,
+      });
+    }
+
     const updateFields = {
       ...(name && { name }),
+      ...(typeof resolvedSlug !== "undefined" && { slug: resolvedSlug }),
       ...(description && { description }),
       ...(tagline && { tagline }),
       ...(specificDetails && { specificDetails }),
@@ -603,8 +674,41 @@ const removeProduct = async (req, res) => {
 // function for single product details
 const singleProduct = async (req, res) => {
   try {
-    const { productId } = req.body;
-    const product = await productModel.findById(productId);
+    const { productId, slug } = req.body;
+    const rawLookup = String(slug || productId || "").trim();
+    if (!rawLookup) {
+      return res.json({ success: true, product: null });
+    }
+
+    let decoded = rawLookup;
+    try {
+      decoded = decodeURIComponent(rawLookup).trim();
+    } catch {
+      decoded = rawLookup;
+    }
+
+    const lower = decoded.toLowerCase();
+    const normalizedSlug = slugifyProductName(decoded);
+
+    let product = await productModel.findOne({ slug: lower });
+    if (!product && normalizedSlug && normalizedSlug !== lower) {
+      product = await productModel.findOne({ slug: normalizedSlug });
+    }
+
+    if (!product && isValidObjectIdString(decoded)) {
+      product = await productModel.findById(decoded);
+    }
+
+    if (!product && normalizedSlug) {
+      const legacyProducts = await productModel.find({
+        $or: [{ slug: { $exists: false } }, { slug: null }, { slug: "" }],
+      });
+      product =
+        legacyProducts.find(
+          (item) => slugifyProductName(item.name) === normalizedSlug,
+        ) || null;
+    }
+
     res.json({ success: true, product });
   } catch (error) {
     console.log(error);

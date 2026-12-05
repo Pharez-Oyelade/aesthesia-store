@@ -4,10 +4,12 @@ import { Link } from "react-router-dom";
 import { IoMdHeart } from "react-icons/io";
 import { getOptimizedUrl } from "../utils/cloudinaryHelper";
 import { getProductCardPricing } from "../utils/setPieceHelpers";
+import { getProductUrl } from "../utils/productSlugHelpers";
 
 const ProductItem = memo(
   ({
     id,
+    slug,
     image,
     name,
     price,
@@ -46,7 +48,10 @@ const ProductItem = memo(
     }, [image]);
 
     return (
-      <Link to={`/product/${id}`} className="text-gray-700 cursor-pointer">
+      <Link
+        to={getProductUrl({ _id: id, name, slug })}
+        className="text-gray-700 cursor-pointer"
+      >
         <div className="relative group overflow-hidden shadow-md hover:shadow-xl transition-all duration-300 rounded-3xl">
           {/* Status & Release Badges */}
           <div className="absolute left-2 top-2 z-10 flex flex-col items-start gap-1.5">

@@ -37,6 +37,12 @@ import {
   ADDITIONAL_NOTES_KEY,
   resolveProductMeasurementFields,
 } from "../utils/measurementHelpers";
+import {
+  findProductByParam,
+  getProductSlug,
+  getProductUrl,
+  isValidObjectIdString,
+} from "../utils/productSlugHelpers";
 
 const HEIGHT_FIT_GUIDE = [
   { label: "Petite", range: "5'0\"–5'5\"" },
@@ -45,7 +51,8 @@ const HEIGHT_FIT_GUIDE = [
 ];
 
 const Product = () => {
-  const { productId, id } = useParams();
+  const { slug, productId, id } = useParams();
+  const routeParam = slug || productId || id;
   const {
     products,
     productsLoading,
@@ -183,7 +190,18 @@ const Product = () => {
   // Reset product state when navigating between products
   useEffect(() => {
     if (products && products.length > 0) {
-      const prod = products.find((item) => item._id === (productId || id));
+      const prod = findProductByParam(products, routeParam);
+      if (
+        prod &&
+        isValidObjectIdString(routeParam) &&
+        String(prod._id) === String(routeParam).trim()
+      ) {
+        const canonicalSlug = getProductSlug(prod);
+        if (canonicalSlug && canonicalSlug !== routeParam) {
+          navigate(getProductUrl(prod), { replace: true });
+          return;
+        }
+      }
       setProductData(prod || null);
       setSelectedImageIndex(0);
       setIsImageModalOpen(false);
@@ -204,7 +222,7 @@ const Product = () => {
     } else if (!productsLoading) {
       setProductData(null);
     }
-  }, [products, productsLoading, productId, id]);
+  }, [products, productsLoading, routeParam, navigate]);
 
   useEffect(() => {
     if (!productData || trackedProductId.current === productData._id) return;

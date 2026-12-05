@@ -13,6 +13,7 @@ import {
   resolveProductCollection,
 } from "../utils/collectionHelpers";
 import { getProductCardPricing } from "../utils/setPieceHelpers";
+import { getProductUrl } from "../utils/productSlugHelpers";
 
 const CollectionPage = () => {
   const { sectionName, subSectionName } = useParams();
@@ -195,7 +196,7 @@ const CollectionPage = () => {
             {/* Floating Product Card Carousel (Stacked safely on mobile, floating right on md+) */}
             {activeSlideProduct && (
               <div
-                onClick={() => navigate(`/product/${activeSlideProduct._id}`)}
+                onClick={() => navigate(getProductUrl(activeSlideProduct))}
                 className="relative md:absolute md:bottom-10 md:right-10 z-20 mx-3 sm:mx-auto md:mx-0 mt-4 md:mt-0 w-[calc(100%-1.5rem)] sm:w-[400px] md:w-[360px] lg:w-[420px] max-w-full overflow-hidden bg-white/90 backdrop-blur-lg p-2.5 sm:p-3.5 md:p-4 rounded-2xl sm:rounded-[2rem] shadow-2xl flex items-center gap-3 sm:gap-4 border border-white/60 group/card cursor-pointer hover:bg-white transition-colors duration-300"
               >
                 <div className="w-20 h-20 sm:w-24 sm:h-24 md:w-28 md:h-28 lg:w-32 lg:h-32 rounded-xl sm:rounded-2xl overflow-hidden shrink-0 flex items-center justify-center bg-gray-100">
@@ -457,7 +458,7 @@ const CollectionPage = () => {
             return (
               <div
                 key={product._id}
-                onClick={() => navigate(`/product/${product._id}`)}
+                onClick={() => navigate(getProductUrl(product))}
                 className="cursor-pointer group min-w-0"
               >
                 <div className="aspect-[3/4] w-full overflow-hidden bg-gray-200 group-hover:opacity-75 rounded-2xl relative">

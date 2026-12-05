@@ -17,6 +17,7 @@ import {
   serializeMeasurementFieldsForApi,
   validateMeasurementFieldsClient,
 } from "../utils/measurementUtils";
+import { slugifyProductName } from "../utils/slugUtils";
 import { resolveSectionDisplay } from "../utils/sectionUtils";
 import { getOptimizedUrl } from "../utils/cloudinaryHelper";
 import { assets } from "../assets/assets";
@@ -35,6 +36,7 @@ const List = ({ token }) => {
   const [releaseFilter, setReleaseFilter] = useState("all");
   const [editFields, setEditFields] = useState({
     name: "",
+    slug: "",
     description: "",
     price: "",
     section: "",
@@ -286,6 +288,7 @@ const List = ({ token }) => {
                       setEditImages(createEmptyProductImages());
                       setEditFields({
                         name: item.name || "",
+                        slug: item.slug || "",
                         description: item.description || "",
                         specificDetails: item.specificDetails || "",
                         price: item.price || "",
@@ -392,6 +395,12 @@ const List = ({ token }) => {
 
                   formData.append("id", editProduct._id);
                   formData.append("name", editFields.name || "");
+                  if (
+                    editFields.slug !== (editProduct.slug || "") ||
+                    !editProduct.slug
+                  ) {
+                    formData.append("slug", (editFields.slug || "").trim());
+                  }
                   formData.append("description", editFields.description || "");
                   formData.append(
                     "specificDetails",
@@ -507,6 +516,27 @@ const List = ({ token }) => {
                     setEditFields((f) => ({ ...f, name: e.target.value }))
                   }
                 />
+              </label>
+
+              <label className="font-medium">
+                URL Slug
+                <input
+                  className="w-full px-3 py-2 border rounded-lg mt-1 text-sm font-mono"
+                  value={editFields.slug || ""}
+                  placeholder={
+                    slugifyProductName(editFields.name) ||
+                    "auto-generated-from-name"
+                  }
+                  onChange={(e) =>
+                    setEditFields((f) => ({ ...f, slug: e.target.value }))
+                  }
+                />
+                <span className="block text-xs font-normal text-gray-500 mt-1">
+                  Preview: /product/
+                  {slugifyProductName(editFields.slug || editFields.name) ||
+                    "product"}{" "}
+                  · Keep unchanged to preserve existing shared links.
+                </span>
               </label>
 
               <div className="flex flex-col gap-2">
