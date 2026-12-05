@@ -28,7 +28,7 @@
 import { isHairCollection } from "./src/utils/collectionHelpers.js";
 
 export const config = {
-  matcher: ["/product/:id*"],
+  matcher: ["/product/:slug*"],
 };
 
 const CRAWLERS = [
@@ -48,7 +48,7 @@ export default async function middleware(req) {
   if (!isCrawler) return; // real user — do nothing
 
   const url = new URL(req.url);
-  const productId = url.pathname.split("/").pop();
+  const routeParam = url.pathname.split("/").filter(Boolean).pop() || "";
 
   try {
     const [res, sectionsRes] = await Promise.all([
@@ -57,7 +57,7 @@ export default async function middleware(req) {
         {
           method: "POST",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ productId }),
+          body: JSON.stringify({ productId: routeParam, slug: routeParam }),
         },
       ),
       fetch(`https://aesthesia-store-backend.onrender.com/api/section/list`),
@@ -75,7 +75,8 @@ export default async function middleware(req) {
     const image = Array.isArray(product.image)
       ? product.image[0].url
       : product.image.url;
-    const canonicalUrl = `https://www.aesthesiahaven.com/product/${productId}`;
+    const canonicalSlug = product.slug || routeParam;
+    const canonicalUrl = `https://www.aesthesiahaven.com/product/${canonicalSlug}`;
 
     const html = `<!DOCTYPE html>
 <html>

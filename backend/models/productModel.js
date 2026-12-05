@@ -5,6 +5,12 @@ const productSchema = new mongoose.Schema({
     type: String,
     required: true,
   },
+  slug: {
+    type: String,
+    required: false,
+    trim: true,
+    lowercase: true,
+  },
   tagline: {
     type: String,
     required: false,
@@ -131,6 +137,14 @@ const productSchema = new mongoose.Schema({
     required: true,
   },
 });
+
+productSchema.index(
+  { slug: 1 },
+  {
+    unique: true,
+    partialFilterExpression: { slug: { $type: "string" } },
+  },
+);
 
 const productModel =
   mongoose.models.product || mongoose.model("product", productSchema);

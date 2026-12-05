@@ -16,6 +16,7 @@ import {
   searchCatalog,
 } from "../utils/searchHelpers";
 import { getProductCardPricing } from "../utils/setPieceHelpers";
+import { getProductUrl } from "../utils/productSlugHelpers";
 
 const MobileDrawerSearch = ({ isOpen, onClose, children }) => {
   const {
@@ -92,12 +93,12 @@ const MobileDrawerSearch = ({ isOpen, onClose, children }) => {
     inputRef.current?.focus();
   };
 
-  const handleSelectProduct = (productId) => {
+  const handleSelectProduct = (product) => {
     if (trimmedQuery) {
       setRecentSearches(saveRecentSearch(trimmedQuery));
     }
     onClose();
-    navigate(`/product/${productId}`);
+    navigate(getProductUrl(product));
   };
 
   const handleSelectCollection = (url) => {
@@ -226,7 +227,7 @@ const MobileDrawerSearch = ({ isOpen, onClose, children }) => {
                         <button
                           key={item._id}
                           type="button"
-                          onClick={() => handleSelectProduct(item._id)}
+                          onClick={() => handleSelectProduct(item)}
                           className="w-full flex items-center gap-3 p-2 rounded-xl border border-gray-100 bg-gray-50/70 hover:bg-gray-100/80 transition text-left cursor-pointer"
                         >
                           <div className="w-12 h-14 rounded-lg overflow-hidden bg-gray-200 shrink-0">

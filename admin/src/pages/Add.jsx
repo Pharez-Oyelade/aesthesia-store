@@ -14,12 +14,14 @@ import {
   serializeMeasurementFieldsForApi,
   validateMeasurementFieldsClient,
 } from "../utils/measurementUtils";
+import { slugifyProductName } from "../utils/slugUtils";
 import { createEmptyProductImages } from "../utils/productImageUtils";
 
 const Add = ({ token }) => {
   const [images, setImages] = useState(createEmptyProductImages);
 
   const [name, setName] = useState("");
+  const [slug, setSlug] = useState("");
   const [tagline, setTagline] = useState("");
   const [story, setStory] = useState("");
   const [specificDetails, setSpecificDetails] = useState("");
@@ -106,6 +108,9 @@ const Add = ({ token }) => {
       const formData = new FormData();
 
       formData.append("name", name);
+      if (slug.trim()) {
+        formData.append("slug", slug.trim());
+      }
       formData.append("tagline", tagline);
       formData.append("story", story);
       formData.append("specificDetails", specificDetails);
@@ -158,6 +163,7 @@ const Add = ({ token }) => {
       if (response.data.success) {
         toast.success("Product added successfully");
         setName("");
+        setSlug("");
         setTagline("");
         setSpecificDetails("");
         setStory("");
@@ -237,6 +243,21 @@ const Add = ({ token }) => {
           placeholder="Enter product name here"
           required
         />
+      </div>
+      <div>
+        <label className="mb-1.5 font-semibold text-gray-700 block">
+          URL Slug (Optional)
+        </label>
+        <input
+          onChange={(e) => setSlug(e.target.value)}
+          value={slug}
+          className="w-full px-4 py-2 rounded-lg border border-gray-300 focus:ring-2 focus:ring-red-200 outline-none transition text-sm"
+          type="text"
+          placeholder={slugifyProductName(name) || "auto-generated-from-name"}
+        />
+        <p className="text-xs text-gray-500 mt-1">
+          Preview: <span className="font-mono text-gray-700">/product/{slugifyProductName(slug || name) || "product"}</span>
+        </p>
       </div>
       <div>
         <label className="mb-2 font-semibold text-gray-700 block">

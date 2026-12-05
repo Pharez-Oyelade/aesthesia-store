@@ -36,6 +36,7 @@ const CollectionDisplay = ({ section }) => {
               <ProductItem
                 key={index}
                 id={product._id}
+                slug={product.slug}
                 name={product.name}
                 price={product.price}
                 image={product.image}

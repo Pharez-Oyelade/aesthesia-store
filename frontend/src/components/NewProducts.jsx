@@ -47,6 +47,7 @@ const NewProducts = () => {
             <ProductItem
               key={index}
               id={lp._id}
+              slug={lp.slug}
               image={lp.image}
               name={lp.name}
               price={lp.price}

@@ -17,7 +17,8 @@ const PRODUCTS_PER_PAGE = 20;
 const SINGLE_DROP_FILTER = "__SINGLE_DROP__";
 
 const Collection = () => {
-  const { products, search, showSearch, collection } = useContext(shopContext);
+  const { products, productsLoading, search, showSearch, collection } =
+    useContext(shopContext);
   const [showFilter, setShowFilter] = useState(false);
   const [filterProducts, setFilterProducts] = useState([]);
   const [sectionFilter, setSectionFilter] = useState([]);
@@ -146,7 +147,7 @@ const Collection = () => {
     setCurrentPage(1);
   }, [sectionFilter, search, showSearch, products, sortType, collection, byId]);
 
-  if (!products || products.length === 0) {
+  if (productsLoading && (!products || products.length === 0)) {
     return (
       <div className="flex justify-center items-center min-h-[40vh]">
         <BeatLoader color="#b90606" />
@@ -261,25 +262,32 @@ const Collection = () => {
             <SortSelect sortType={sortType} setSortType={setSortType} />
           </div>
           {/* MAP PRODUCTS */}
-          <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-6">
-            {paginatedProducts.map((item, index) => (
-              <ProductItem
-                key={item._id || index}
-                id={item._id}
-                name={item.name}
-                price={item.price}
-                image={item.image}
-                bestseller={item.bestseller}
-                preorder={item.preorder}
-                onSale={item.onSale}
-                soldOut={item.soldOut}
-                salePrice={item.salePrice}
-                sellPiecesSeparately={item.sellPiecesSeparately}
-                setPieces={item.setPieces}
-                isSingleDrop={Boolean(item.isSingleDrop || !item.section)}
-              />
-            ))}
-          </div>
+          {paginatedProducts.length > 0 ? (
+            <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-6">
+              {paginatedProducts.map((item, index) => (
+                <ProductItem
+                  key={item._id || index}
+                  id={item._id}
+                  slug={item.slug}
+                  name={item.name}
+                  price={item.price}
+                  image={item.image}
+                  bestseller={item.bestseller}
+                  preorder={item.preorder}
+                  onSale={item.onSale}
+                  soldOut={item.soldOut}
+                  salePrice={item.salePrice}
+                  sellPiecesSeparately={item.sellPiecesSeparately}
+                  setPieces={item.setPieces}
+                  isSingleDrop={Boolean(item.isSingleDrop || !item.section)}
+                />
+              ))}
+            </div>
+          ) : (
+            <div className="bg-white rounded-xl p-12 text-center text-gray-500">
+              No matching products found.
+            </div>
+          )}
           {/* ........PAGINATION CONTROLS......... */}
           {totalPages > 1 && (
             <div className="flex justify-center mt-10 gap-2">
