@@ -13,18 +13,47 @@ const AddedToCartModal = ({
 }) => {
   const dialogRef = useRef(null);
   const goToCartBtnRef = useRef(null);
+  const bodyLockRef = useRef({
+    locked: false,
+    previousOverflow: "",
+    previouslyFocused: null,
+  });
   const isOpen = Boolean(summary);
+
+  const restoreBodyScrollAndFocus = () => {
+    if (!bodyLockRef.current.locked) return;
+    const { previousOverflow, previouslyFocused } = bodyLockRef.current;
+    bodyLockRef.current = {
+      locked: false,
+      previousOverflow: "",
+      previouslyFocused: null,
+    };
+    document.body.style.overflow = previousOverflow;
+    if (previouslyFocused && previouslyFocused.isConnected) {
+      previouslyFocused.focus?.({ preventScroll: true });
+    }
+  };
 
   useEffect(() => {
     if (!isOpen) return undefined;
 
-    const previousOverflow = document.body.style.overflow;
-    const previouslyFocused = document.activeElement;
-    document.body.style.overflow = "hidden";
+    if (!bodyLockRef.current.locked) {
+      bodyLockRef.current = {
+        locked: true,
+        previousOverflow: document.body.style.overflow,
+        previouslyFocused: document.activeElement,
+      };
+      document.body.style.overflow = "hidden";
+    }
 
-    const focusTimer = window.requestAnimationFrame(() => {
-      goToCartBtnRef.current?.focus();
-    });
+    const isFinePointer =
+      typeof window !== "undefined" &&
+      window.matchMedia?.("(pointer: fine)")?.matches;
+    const focusTimer = isFinePointer
+      ? window.requestAnimationFrame(() => {
+          goToCartBtnRef.current?.focus({ preventScroll: true });
+        })
+      : null;
 
     const handleKeyDown = (e) => {
       if (e.key === "Escape") {
@@ -54,19 +83,19 @@ const AddedToCartModal = ({
     window.addEventListener("keydown", handleKeyDown);
 
     return () => {
-      window.cancelAnimationFrame(focusTimer);
-      window.removeEventListener("keydown", handleKeyDown);
-      document.body.style.overflow = previousOverflow;
-      if (previouslyFocused && previouslyFocused.isConnected) {
-        previouslyFocused.focus?.();
+      if (focusTimer !== null) {
+        window.cancelAnimationFrame(focusTimer);
       }
+      window.removeEventListener("keydown", handleKeyDown);
     };
   }, [isOpen, onContinueShopping]);
+
+  useEffect(() => () => restoreBodyScrollAndFocus(), []);
 
   if (typeof document === "undefined") return null;
 
   return createPortal(
-    <AnimatePresence>
+    <AnimatePresence onExitComplete={restoreBodyScrollAndFocus}>
       {summary && (
         <Motion.div
           ref={dialogRef}
@@ -78,11 +107,11 @@ const AddedToCartModal = ({
           exit={{
             opacity: 0,
             pointerEvents: "none",
-            transition: { duration: 0.15 },
+            transition: { duration: 0.18, ease: [0.22, 1, 0.36, 1] },
           }}
-          transition={{ duration: 0.18 }}
+          transition={{ duration: 0.18, ease: [0.22, 1, 0.36, 1] }}
           onClick={onContinueShopping}
-          className="fixed inset-0 z-[950] bg-black/55 backdrop-blur-sm flex items-end sm:items-center justify-center p-0 sm:p-4"
+          className="fixed inset-0 z-[950] bg-black/60 flex items-end sm:items-center justify-center p-0 sm:p-4 overscroll-contain will-change-[opacity]"
         >
           <Motion.div
             initial={{ y: 28, opacity: 0 }}
