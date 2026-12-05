@@ -268,6 +268,7 @@ const Collection = () => {
                 <ProductItem
                   key={item._id || index}
                   id={item._id}
+                  slug={item.slug}
                   name={item.name}
                   price={item.price}
                   image={item.image}

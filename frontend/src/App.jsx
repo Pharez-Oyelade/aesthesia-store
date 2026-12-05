@@ -109,7 +109,7 @@ const App = () => {
               <Route path="/single-drops" element={<SingleDrops />} />
               <Route path="/about" element={<About />} />
               <Route path="/contact" element={<Contact />} />
-              <Route path="/product/:productId" element={<Product />} />
+              <Route path="/product/:slug" element={<Product />} />
               <Route
                 path="/collection/:sectionName"
                 element={<CollectionPage />}

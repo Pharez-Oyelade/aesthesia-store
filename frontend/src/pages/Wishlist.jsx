@@ -5,6 +5,7 @@ import { Link } from "react-router-dom";
 import { IoMdHeartDislike } from "react-icons/io";
 import axios from "axios";
 import { getProductCardPricing } from "../utils/setPieceHelpers";
+import { getProductUrl } from "../utils/productSlugHelpers";
 
 const Wishlist = () => {
   const {
@@ -117,7 +118,7 @@ const Wishlist = () => {
               </p>
               <div className="flex gap-2">
                 <Link
-                  to={`/product/${id}`}
+                  to={getProductUrl(product)}
                   className="text-blue-600 underline text-sm"
                 >
                   View
