@@ -265,6 +265,7 @@ const addProduct = async (req, res) => {
       measurementFields,
       sellPiecesSeparately,
       setPieces,
+      partPaymentEnabled,
     } = req.body;
 
     const singleDrop = parseBooleanField(isSingleDrop);
@@ -370,6 +371,7 @@ const addProduct = async (req, res) => {
       measurementFields: parsedMeasurementFields.fields,
       sellPiecesSeparately: allowSeparatePieces,
       setPieces: parsedSetPieces.pieces,
+      partPaymentEnabled: parseBooleanField(partPaymentEnabled),
       date: Date.now(),
     };
 
@@ -412,6 +414,7 @@ const updateProduct = async (req, res) => {
       measurementFields,
       sellPiecesSeparately,
       setPieces,
+      partPaymentEnabled,
     } = req.body;
 
     const product = await productModel.findById(id);
@@ -577,6 +580,9 @@ const updateProduct = async (req, res) => {
         typeof sellPiecesSeparately !== "undefined") && {
         setPieces: parsedSetPieces.pieces,
       }),
+      ...(typeof partPaymentEnabled !== "undefined" && {
+        partPaymentEnabled: parseBooleanField(partPaymentEnabled),
+      }),
     };
 
     const currentImages = Array.isArray(product.image)
@@ -717,10 +723,53 @@ const singleProduct = async (req, res) => {
   }
 };
 
+// Bulk toggle part-payment / exhibition pickup eligibility for selected products
+const bulkUpdatePartPayment = async (req, res) => {
+  try {
+    const { productIds, partPaymentEnabled } = req.body;
+    const enabled = parseBooleanField(partPaymentEnabled);
+
+    if (!Array.isArray(productIds) || productIds.length === 0) {
+      return res.status(400).json({
+        success: false,
+        message: "Please provide at least one product ID",
+      });
+    }
+
+    const validIds = productIds
+      .map((id) => String(id || "").trim())
+      .filter((id) => mongoose.Types.ObjectId.isValid(id));
+
+    if (validIds.length === 0) {
+      return res.status(400).json({
+        success: false,
+        message: "No valid product IDs provided",
+      });
+    }
+
+    const result = await productModel.updateMany(
+      { _id: { $in: validIds } },
+      { $set: { partPaymentEnabled: enabled } },
+    );
+
+    res.json({
+      success: true,
+      message: `Updated ${result.modifiedCount} product(s)`,
+      modifiedCount: result.modifiedCount,
+      matchedCount: result.matchedCount,
+      partPaymentEnabled: enabled,
+    });
+  } catch (error) {
+    console.error("Bulk part-payment update error:", error);
+    res.status(500).json({ success: false, message: error.message });
+  }
+};
+
 export {
   listProducts,
   addProduct,
   removeProduct,
   singleProduct,
   updateProduct,
+  bulkUpdatePartPayment,
 };

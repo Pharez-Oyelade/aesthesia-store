@@ -1,5 +1,9 @@
 import express from "express";
 import {
+  getPaymentConfig,
+  initializePaystackOrder,
+  verifyPaystackOrder,
+  recordBalancePayment,
   placeOrder,
   placeOrderPaystack,
   allOrders,
@@ -12,11 +16,19 @@ import optionalAuth from "../middleware/optionalAuth.js";
 
 const orderRouter = express.Router();
 
-// Admin features
-orderRouter.post("/list", adminAuth, allOrders); // Route for getting all orders for admin
-orderRouter.post("/status", adminAuth, updateStatus);
+// Public feature configuration (exhibition part-payment & pickup config)
+orderRouter.get("/payment-config", getPaymentConfig);
 
-// Payment Features - Allow both authenticated and guest users
+// Admin features
+orderRouter.post("/list", adminAuth, allOrders);
+orderRouter.post("/status", adminAuth, updateStatus);
+orderRouter.post("/record-balance", adminAuth, recordBalancePayment);
+
+// Server-initialized Paystack payment flow (guest + authenticated)
+orderRouter.post("/paystack/initialize", optionalAuth, initializePaystackOrder);
+orderRouter.post("/paystack/verify", optionalAuth, verifyPaystackOrder);
+
+// Legacy / fallback payment endpoints (hardened server-side)
 orderRouter.post("/place", optionalAuth, placeOrder);
 orderRouter.post("/paystack", optionalAuth, placeOrderPaystack);
 

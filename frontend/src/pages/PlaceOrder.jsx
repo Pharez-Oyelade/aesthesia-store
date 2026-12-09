@@ -1,4 +1,4 @@
-import React, { useContext, useState, useEffect } from "react";
+import React, { useContext, useState, useEffect, useMemo } from "react";
 import Title from "../components/Title";
 import CartTotal from "../components/CartTotal";
 import { assets } from "../assets/assets";
@@ -14,8 +14,6 @@ import {
 } from "../utils/setPieceHelpers";
 import { ADDITIONAL_NOTES_KEY } from "../utils/measurementHelpers";
 
-const PAYSTACK_PUBLIC_KEY = import.meta.env.VITE_PAYSTACK_KEY;
-
 const parseCartMeasurements = (mKey) => {
   try {
     return JSON.parse(mKey);
@@ -26,10 +24,14 @@ const parseCartMeasurements = (mKey) => {
 
 const PlaceOrder = () => {
   const [method, setMethod] = useState("paystack");
+  // "full_delivery" | "part_pickup" | "full_pickup"
+  const [checkoutOption, setCheckoutOption] = useState("full_delivery");
   const [filteredLocations, setFilteredLocations] = useState([]);
   const [showModal, setShowModal] = useState(false);
   const [showAuthModal, setShowAuthModal] = useState(false);
   const [isGuestMode, setIsGuestMode] = useState(false);
+  const [isProcessingPayment, setIsProcessingPayment] = useState(false);
+  const [pickupConfirmation, setPickupConfirmation] = useState(null);
 
   // Discount code state
   const [discountCode, setDiscountCode] = useState("");
@@ -63,7 +65,17 @@ const PlaceOrder = () => {
     convertPrice,
     isDiscountWaitlistEnabled,
     isInternational,
+    paymentConfig,
   } = useContext(shopContext);
+
+  const paymentPlan = checkoutOption === "part_pickup" ? "part" : "full";
+  const fulfillmentMethod =
+    checkoutOption === "part_pickup" || checkoutOption === "full_pickup"
+      ? "pickup"
+      : "delivery";
+  const isPickup = fulfillmentMethod === "pickup";
+  const depositPercent = paymentConfig?.depositPercent || 50;
+  const pickupLabel = paymentConfig?.pickupLabel || "Exhibition Pickup";
 
   // Check authentication on component mount - show modal but don't block
   useEffect(() => {
@@ -72,19 +84,14 @@ const PlaceOrder = () => {
     }
   }, [token, isGuestMode]);
 
-  // Dynamically load Paystack inline.js only on this page (not globally).
-  // This keeps the 10 KiB script out of the critical path for all other pages.
+  // Dynamically load Paystack Inline v2 only on this page
   useEffect(() => {
-    if (document.getElementById("paystack-script")) return; // already loaded
+    if (document.getElementById("paystack-v2-script")) return;
     const script = document.createElement("script");
-    script.id = "paystack-script";
-    script.src = "https://js.paystack.co/v1/inline.js";
+    script.id = "paystack-v2-script";
+    script.src = "https://js.paystack.co/v2/inline.js";
     script.async = true;
     document.body.appendChild(script);
-    return () => {
-      // Leave the script in DOM on unmount so re-visiting the page is instant.
-      // The global PaystackPop object persists until full page reload.
-    };
   }, []);
 
   const [formData, setFormData] = useState({
@@ -99,17 +106,59 @@ const PlaceOrder = () => {
     deliveryLocation: "",
   });
 
+  // Compute exhibition pickup / part-payment eligibility across all cart items
+  const cartEligibility = useMemo(() => {
+    const ineligibleNames = [];
+    let itemCount = 0;
+
+    for (const itemId in cartItems) {
+      const product = products.find((p) => p._id === itemId);
+      if (!product) continue;
+
+      let productQty = 0;
+      for (const size in cartItems[itemId]) {
+        for (const colorKey in cartItems[itemId][size]) {
+          for (const mKey in cartItems[itemId][size][colorKey]) {
+            const qty = cartItems[itemId][size][colorKey][mKey];
+            if (qty > 0) productQty += qty;
+          }
+        }
+      }
+
+      if (productQty > 0) {
+        itemCount += productQty;
+        if (!product.partPaymentEnabled) {
+          ineligibleNames.push(product.name);
+        }
+      }
+    }
+
+    const enabled = Boolean(paymentConfig?.enabled);
+    return {
+      featureEnabled: enabled,
+      itemCount,
+      ineligibleNames,
+      canUseExhibitionPickup:
+        enabled && itemCount > 0 && ineligibleNames.length === 0,
+    };
+  }, [cartItems, products, paymentConfig?.enabled]);
+
+  // Reset checkout option back to standard delivery if eligibility is lost
+  useEffect(() => {
+    if (!cartEligibility.canUseExhibitionPickup && checkoutOption !== "full_delivery") {
+      setCheckoutOption("full_delivery");
+    }
+  }, [cartEligibility.canUseExhibitionPickup, checkoutOption]);
+
   // Filter locations whenever state changes
   useEffect(() => {
     if (formData.state) {
       const filtered = localDelivery.filter((loc) => {
-        // Extract state from location name (e.g., "Lagos Island 1" -> "Lagos")
         const locState = locationToState[loc.location];
         return locState === formData.state;
       });
       setFilteredLocations(filtered);
 
-      // Reset selected location if it doesn't match the new state
       if (selectedLocation) {
         const isValidLocation = filtered.some(
           (loc) =>
@@ -128,10 +177,11 @@ const PlaceOrder = () => {
   }, [formData.state, localDelivery, locationToState]);
 
   useEffect(() => {
-    selectedCountry === "United States" && setShowModal(true);
-  }, [selectedCountry]);
+    if (!isPickup && selectedCountry === "United States") {
+      setShowModal(true);
+    }
+  }, [selectedCountry, isPickup]);
 
-  // Handle country change
   const onCountryChange = (e) => {
     const country = e.target.value;
     setSelectedCountry(country);
@@ -141,8 +191,8 @@ const PlaceOrder = () => {
       setFormData((data) => ({
         ...data,
         country,
-        state: "", // Reset state for international orders
-        deliveryLocation: "", // Reset delivery location for international orders
+        state: "",
+        deliveryLocation: "",
       }));
     } else {
       setFormData((data) => ({
@@ -152,16 +202,14 @@ const PlaceOrder = () => {
     }
   };
 
-  // Handle state change
   const handleStateChange = (e) => {
     const state = e.target.value;
     setFormData((data) => ({
       ...data,
       state,
-      deliveryLocation: "", // Reset delivery location when state changes
+      deliveryLocation: "",
     }));
 
-    // If this state uses manual entry (no predefined areas), auto-select its delivery group
     const manualStateToGroup = {
       North: "Northern States",
       East: "Eastern States",
@@ -170,19 +218,15 @@ const PlaceOrder = () => {
     if (manualStateToGroup[state]) {
       setSelectedLocation(manualStateToGroup[state]);
     } else {
-      // clear any previously selected group when switching to normal states
       setSelectedLocation("");
     }
   };
 
-  // Handle location/area change
   const onLocationChange = (e) => {
     const area = e.target.value;
     setSelectedLocation(area);
 
-    // Find the location group this area belongs to
     const locationGroup = localDelivery.find((loc) => loc.areas.includes(area));
-
     if (locationGroup) {
       const state = locationToState[locationGroup.location];
       setFormData((data) => ({
@@ -262,42 +306,34 @@ const PlaceOrder = () => {
     });
   }, [cartItems]);
 
-  // Validate delivery info fields
+  // Validate required contact & (if delivery) shipping fields
   const validateForm = () => {
-    for (const key in formData) {
-      // Skip state and deliveryLocation validation for non-Nigerian orders
-      if (
-        (key === "deliveryLocation" || key === "state") &&
-        selectedCountry !== "Nigeria"
-      ) {
-        continue;
-      }
-
-      // For the country field, prefer the context `selectedCountry` value
-      if (key === "country") {
-        const countryValue = selectedCountry || formData.country;
-        if (!countryValue || countryValue.toString().trim() === "") {
-          console.log("Missing field: country", countryValue);
-          return false;
-        }
-        continue;
-      }
-
+    const contactFields = ["firstName", "lastName", "email", "phone"];
+    for (const key of contactFields) {
       if (!formData[key] || formData[key].toString().trim() === "") {
-        console.log("Missing field:", key, formData[key]); // Debug log
         return false;
       }
     }
 
-    // Ensure a delivery area or deliveryLocation is provided for Nigerian orders
-    if (selectedCountry === "Nigeria") {
-      const hasTyped =
-        formData.deliveryLocation &&
-        formData.deliveryLocation.toString().trim() !== "";
-      const hasSelected =
-        selectedLocation && selectedLocation.toString().trim() !== "";
+    // Exhibition pickup bypasses all delivery address fields
+    if (isPickup) {
+      return true;
+    }
+
+    const countryValue = selectedCountry || formData.country;
+    if (!countryValue || countryValue.toString().trim() === "") {
+      return false;
+    }
+
+    if (!formData.street?.trim() || !formData.city?.trim()) {
+      return false;
+    }
+
+    if (countryValue === "Nigeria") {
+      if (!formData.state?.trim()) return false;
+      const hasTyped = Boolean(formData.deliveryLocation?.trim());
+      const hasSelected = Boolean(selectedLocation?.trim());
       if (!hasTyped && !hasSelected) {
-        console.log("Missing delivery location"); // Debug log
         return false;
       }
     }
@@ -305,7 +341,6 @@ const PlaceOrder = () => {
     return true;
   };
 
-  // Validate discount code
   const validateDiscount = async () => {
     if (!isDiscountWaitlistEnabled) {
       setDiscountData(null);
@@ -355,7 +390,6 @@ const PlaceOrder = () => {
     }
   };
 
-  // Clear discount
   const clearDiscount = () => {
     setDiscountCode("");
     setDiscountData(null);
@@ -363,6 +397,7 @@ const PlaceOrder = () => {
   };
 
   const getEffectiveShippingCost = () => {
+    if (isPickup) return 0;
     if (discountData?.isDeliveryFree && !isInternational) {
       return 0;
     }
@@ -383,112 +418,62 @@ const PlaceOrder = () => {
       ? Math.min(discountData?.discountAmount || 0, getDiscountBaseAmount())
       : 0;
 
-  const getPayableAmount = () =>
+  const getOrderTotal = () =>
     Math.max(getOrderSubtotal() - getDiscountAmount(), 0);
 
-  const payWithPaystack = () => {
-    if (!validateForm()) {
-      toast.error("Please fill in all delivery information fields.");
-      return;
+  const getAmountDueNow = () => {
+    const total = getOrderTotal();
+    if (paymentPlan === "part") {
+      return Math.ceil((total * depositPercent) / 100);
     }
-
-    updateMetaAdvancedMatching(formData);
-
-    if (!window.PaystackPop) {
-      toast.error("Paystack is still loading, please try again in a moment.");
-      return;
-    }
-
-    const amount = getPayableAmount();
-    const handler = window.PaystackPop.setup({
-      key: PAYSTACK_PUBLIC_KEY,
-      email: formData.email,
-      amount: Math.round(amount * 100),
-      firstname: formData.firstName,
-      lastname: formData.lastName,
-      metadata: {
-        items: buildOrderItems(),
-        address: formData,
-        isGuest: !token,
-        discountCode: isDiscountWaitlistEnabled
-          ? discountData?.code || null
-          : null,
-        discountAmount: getDiscountAmount(),
-        preDiscountAmount: getOrderSubtotal(),
-        discountBaseAmount: getDiscountBaseAmount(),
-        discountScope: discountData?.discountScope || null,
-        eligibleCollections: discountData?.eligibleCollections || [],
-        payableAmount: amount,
-      },
-      callback: function (response) {
-        handlePaystackSuccess(response);
-      },
-      onClose: function () {
-        toast.info("Payment cancelled");
-      },
-    });
-    handler.openIframe();
+    return total;
   };
 
-  // On Paystack Success
-  const handlePaystackSuccess = async (response) => {
-    // Show processing message
-    toast.info("Processing your order... Please wait.");
+  const getBalanceDueAtPickup = () =>
+    Math.max(getOrderTotal() - getAmountDueNow(), 0);
+
+  const verifyInitializedOrder = async (reference, orderItems, wasGuestSnapshot) => {
+    toast.info("Confirming your payment... Please wait.");
 
     try {
-      const orderItems = buildOrderItems();
-      let orderData = {
-        address: formData,
-        items: orderItems,
-        amount: getPayableAmount(),
-        preDiscountAmount: getOrderSubtotal(),
-        discountBaseAmount: getDiscountBaseAmount(),
-        discountAmount: getDiscountAmount(),
-        discountScope: discountData?.discountScope || null,
-        eligibleCollections: discountData?.eligibleCollections || [],
-        reference: response.reference,
-      };
-
-      // Add discount code if applied
-      if (isDiscountWaitlistEnabled && discountData && discountData.code) {
-        orderData.discountCode = discountData.code;
-      }
-
-      // Only include token header if user is authenticated
       const headers = token ? { token } : {};
       const res = await axios.post(
-        backendUrl + "/api/order/paystack",
-        orderData,
-        {
-          headers,
-          timeout: 30000, // 30 second timeout
-        },
+        backendUrl + "/api/order/paystack/verify",
+        { reference },
+        { headers, timeout: 30000 },
       );
 
       if (res.data.success) {
+        const paidNow = Number(res.data.amountPaid) || getAmountDueNow();
+
         if (!res.data.isDuplicate) {
-          trackOrderPlaced(orderItems, getPayableAmount(), {
+          trackOrderPlaced(orderItems, paidNow, {
             orderId: res.data.orderId,
-            reference: response.reference,
+            reference,
             paymentMethod: "paystack",
           });
-          trackOrderPlacedTT(orderItems, getPayableAmount());
+          trackOrderPlacedTT(orderItems, paidNow);
         }
 
-        // Clear waitlist code and set dismissed flag
         if (discountData && discountData.code) {
           localStorage.removeItem("aest_waitlist_code");
           localStorage.setItem("aest_waitlist_dismissed", "true");
         }
 
-        // Save guest order to localStorage if guest
-        if ((isGuestMode || !token) && res.data.orderId) {
+        if (wasGuestSnapshot && res.data.orderId) {
           try {
             const guestOrder = {
               orderId: res.data.orderId,
               email: formData.email,
               date: Date.now(),
-              reference: response.reference,
+              reference,
+              pickupCode: res.data.pickupCode || null,
+              pickupLabel: res.data.pickupLabel || pickupLabel,
+              fulfillmentMethod: res.data.fulfillmentMethod || fulfillmentMethod,
+              paymentPlan: res.data.paymentPlan || paymentPlan,
+              totalAmount: res.data.totalAmount,
+              amountPaid: res.data.amountPaid,
+              balanceDue: res.data.balanceDue,
             };
             const existingOrders = JSON.parse(
               localStorage.getItem("guestOrders") || "[]",
@@ -500,7 +485,6 @@ const PlaceOrder = () => {
           }
         }
 
-        // Clear cart and navigation
         setCartItems({});
         setSelectedCountry("");
         setSelectedLocation("");
@@ -512,21 +496,32 @@ const PlaceOrder = () => {
           toast.success("Order placed successfully!");
         }
 
-        // For guest orders, show order reference instead of navigating to orders page
-        if (isGuestMode || !token) {
+        if (res.data.fulfillmentMethod === "pickup") {
+          setPickupConfirmation({
+            orderId: res.data.orderId,
+            pickupCode: res.data.pickupCode,
+            pickupLabel: res.data.pickupLabel || pickupLabel,
+            paymentPlan: res.data.paymentPlan,
+            totalAmount: res.data.totalAmount,
+            amountPaid: res.data.amountPaid,
+            balanceDue: res.data.balanceDue,
+            email: formData.email,
+            wasGuest: wasGuestSnapshot,
+          });
+          return;
+        }
+
+        if (wasGuestSnapshot) {
           toast.info(
             `Order placed! Check your email (${formData.email}) for confirmation. Order ID: ${res.data.orderId}`,
             { autoClose: 10000 },
           );
-          // Optionally navigate to a success page or home
           navigate("/");
         } else {
           navigate("/orders");
         }
       } else {
-        // Payment succeeded but order creation failed
         const errorMsg = res.data.message || "Order processing failed";
-
         if (res.data.reference) {
           toast.error(
             `${errorMsg}. Your payment reference: ${res.data.reference}. Please contact support.`,
@@ -537,12 +532,10 @@ const PlaceOrder = () => {
         }
       }
     } catch (error) {
-      console.error("Order processing error:", error);
-
-      // Handle network errors
+      console.error("Order verification error:", error);
       if (error.code === "ECONNABORTED" || !error.response) {
         toast.error(
-          `Network error. Your payment was successful (Ref: ${response.reference}). Please contact support to confirm your order.`,
+          `Network error. Your payment was successful (Ref: ${reference}). Please contact support to confirm your order.`,
           { autoClose: false },
         );
       } else {
@@ -551,88 +544,106 @@ const PlaceOrder = () => {
             "An error occurred. Please contact support if payment was deducted.",
         );
       }
+    } finally {
+      setIsProcessingPayment(false);
     }
   };
 
-  // COD and other payment methods
+  const payWithPaystack = async () => {
+    if (isProcessingPayment) return;
+
+    if (!validateForm()) {
+      toast.error(
+        isPickup
+          ? "Please fill in your name, email, and phone number for pickup."
+          : "Please fill in all delivery information fields.",
+      );
+      return;
+    }
+
+    const orderItems = buildOrderItems();
+    if (orderItems.length === 0) {
+      toast.error("Your cart is empty.");
+      return;
+    }
+
+    if (!window.PaystackPop) {
+      toast.error("Paystack is still loading, please try again in a moment.");
+      return;
+    }
+
+    updateMetaAdvancedMatching(formData);
+    setIsProcessingPayment(true);
+    const wasGuestSnapshot = isGuestMode || !token;
+
+    try {
+      const normalizedAddress = {
+        ...formData,
+        country: isPickup ? "Nigeria" : selectedCountry || formData.country,
+        deliveryLocation: isPickup
+          ? pickupLabel
+          : formData.deliveryLocation || selectedLocation,
+      };
+
+      const initPayload = {
+        address: normalizedAddress,
+        items: orderItems,
+        paymentPlan,
+        fulfillmentMethod,
+        ...(isDiscountWaitlistEnabled && discountData?.code
+          ? { discountCode: discountData.code }
+          : {}),
+      };
+
+      const headers = token ? { token } : {};
+      const initRes = await axios.post(
+        backendUrl + "/api/order/paystack/initialize",
+        initPayload,
+        { headers, timeout: 20000 },
+      );
+
+      if (!initRes.data?.success || !initRes.data?.accessCode) {
+        toast.error(
+          initRes.data?.message || "Unable to start payment. Please try again.",
+        );
+        setIsProcessingPayment(false);
+        return;
+      }
+
+      const { accessCode, reference } = initRes.data;
+      const paystack = new window.PaystackPop();
+      paystack.resumeTransaction(accessCode, {
+        onSuccess: (transaction) => {
+          verifyInitializedOrder(
+            transaction?.reference || reference,
+            orderItems,
+            wasGuestSnapshot,
+          );
+        },
+        onCancel: () => {
+          setIsProcessingPayment(false);
+          toast.info("Payment cancelled");
+        },
+        onError: (err) => {
+          console.error("Paystack inline error:", err);
+          setIsProcessingPayment(false);
+          toast.error("Unable to open Paystack checkout. Please try again.");
+        },
+      });
+    } catch (error) {
+      console.error("Payment initialization error:", error);
+      setIsProcessingPayment(false);
+      toast.error(
+        error.response?.data?.message ||
+          "Unable to initialize payment. Please check your details and try again.",
+      );
+    }
+  };
+
   const onSubmitHandler = async (e) => {
     e.preventDefault();
     if (method === "paystack") {
-      payWithPaystack();
-      return;
-    }
-    
-    updateMetaAdvancedMatching(formData);
-    try {
-      const orderItems = buildOrderItems();
-      let orderData = {
-        address: formData,
-        items: orderItems,
-        amount: getPayableAmount(),
-        preDiscountAmount: getOrderSubtotal(),
-        discountBaseAmount: getDiscountBaseAmount(),
-        discountAmount: getDiscountAmount(),
-        discountScope: discountData?.discountScope || null,
-        eligibleCollections: discountData?.eligibleCollections || [],
-      };
-
-      // Add discount code if applied
-      if (isDiscountWaitlistEnabled && discountData && discountData.code) {
-        orderData.discountCode = discountData.code;
-      }
-
-      // Only include token header if user is authenticated
-      const headers = token ? { token } : {};
-      const response = await axios.post(
-        backendUrl + "/api/order/place",
-        orderData,
-        { headers },
-      );
-      if (response.data.success) {
-        // Clear waitlist code and set dismissed flag
-        if (discountData && discountData.code) {
-          localStorage.removeItem("aest_waitlist_code");
-          localStorage.setItem("aest_waitlist_dismissed", "true");
-        }
-
-        // Save guest order to localStorage if guest
-        if ((isGuestMode || !token) && response.data.orderId) {
-          try {
-            const guestOrder = {
-              orderId: response.data.orderId,
-              email: formData.email,
-              date: Date.now(),
-            };
-            const existingOrders = JSON.parse(
-              localStorage.getItem("guestOrders") || "[]",
-            );
-            existingOrders.push(guestOrder);
-            localStorage.setItem("guestOrders", JSON.stringify(existingOrders));
-          } catch (e) {
-            console.error("Error saving guest order:", e);
-          }
-        }
-
-        setCartItems({});
-        setSelectedLocation("");
-        setSelectedCountry("");
-        setIsGuestMode(false);
-
-        // For guest orders, show order reference instead of navigating to orders page
-        if (isGuestMode || !token) {
-          toast.success(
-            `Order placed! Check your email (${formData.email}) for confirmation. Order ID: ${response.data.orderId}`,
-            { autoClose: 10000 },
-          );
-          navigate("/");
-        } else {
-          navigate("/orders");
-        }
-      } else {
-        toast.error(response.data.message);
-      }
-    } catch (error) {
-      toast.error(error.message);
+      await payWithPaystack();
     }
   };
 
@@ -644,9 +655,147 @@ const PlaceOrder = () => {
       >
         {/* LEFT SIDE */}
         <div className="flex flex-col gap-4 w-full sm:max-w-[480px]">
+          {/* Exhibition Pickup & Part Payment Selector — shown FIRST so customers choose before filling address fields */}
+          {cartEligibility.featureEnabled && (
+            <div className="mb-2 rounded-lg border border-gray-200 bg-gray-50 p-5">
+              <div className="text-lg sm:text-xl mb-3">
+                <Title text1={"CHECKOUT"} text2={"OPTION"} />
+              </div>
+
+              <div className="space-y-2.5">
+                {/* Option 1: Pay 50% Deposit (Exhibition Pickup) */}
+                <button
+                  type="button"
+                  disabled={!cartEligibility.canUseExhibitionPickup}
+                  onClick={() => setCheckoutOption("part_pickup")}
+                  className={`w-full text-left rounded-lg border-2 p-3.5 transition ${
+                    checkoutOption === "part_pickup"
+                      ? "border-[#691110] bg-red-50/40"
+                      : "border-gray-200 bg-white hover:border-gray-300"
+                  } ${
+                    !cartEligibility.canUseExhibitionPickup
+                      ? "opacity-60 cursor-not-allowed"
+                      : "cursor-pointer"
+                  }`}
+                >
+                  <div className="flex items-start gap-3">
+                    <span
+                      className={`mt-1 w-4 h-4 rounded-full border flex-shrink-0 ${
+                        checkoutOption === "part_pickup"
+                          ? "border-[#691110] bg-[#691110]"
+                          : "border-gray-400"
+                      }`}
+                    />
+                    <div className="flex-1">
+                      <span className="font-semibold text-sm text-gray-900">
+                        Pay {depositPercent}% Deposit — {pickupLabel}
+                      </span>
+                      <p className="text-xs text-gray-600 mt-1">
+                        Pay {depositPercent}% now to reserve your order and settle the remaining{" "}
+                        {100 - depositPercent}% in person at pickup.
+                      </p>
+                    </div>
+                  </div>
+                </button>
+
+                {/* Option 2: Pay 100% Full — Exhibition Pickup (Pre-order Pickup) */}
+                {paymentConfig?.allowFullPaymentPickup !== false && (
+                  <button
+                    type="button"
+                    disabled={!cartEligibility.canUseExhibitionPickup}
+                    onClick={() => setCheckoutOption("full_pickup")}
+                    className={`w-full text-left rounded-lg border-2 p-3.5 transition ${
+                      checkoutOption === "full_pickup"
+                        ? "border-[#691110] bg-red-50/40"
+                        : "border-gray-200 bg-white hover:border-gray-300"
+                    } ${
+                      !cartEligibility.canUseExhibitionPickup
+                        ? "opacity-60 cursor-not-allowed"
+                        : "cursor-pointer"
+                    }`}
+                  >
+                    <div className="flex items-start gap-3">
+                      <span
+                        className={`mt-1 w-4 h-4 rounded-full border flex-shrink-0 ${
+                          checkoutOption === "full_pickup"
+                            ? "border-[#691110] bg-[#691110]"
+                            : "border-gray-400"
+                        }`}
+                      />
+                      <div className="flex-1">
+                        <span className="font-semibold text-sm text-gray-900">
+                          Pay 100% Now — {pickupLabel}
+                        </span>
+                        <p className="text-xs text-gray-600 mt-1">
+                          Pay in full now and collect your order directly at the exhibition with zero balance due.
+                        </p>
+                      </div>
+                    </div>
+                  </button>
+                )}
+
+                {/* Option 3: Standard Full Payment + Delivery */}
+                <button
+                  type="button"
+                  onClick={() => setCheckoutOption("full_delivery")}
+                  className={`w-full text-left rounded-lg border-2 p-3.5 transition cursor-pointer ${
+                    checkoutOption === "full_delivery"
+                      ? "border-[#691110] bg-red-50/40"
+                      : "border-gray-200 bg-white hover:border-gray-300"
+                  }`}
+                >
+                  <div className="flex items-start gap-3">
+                    <span
+                      className={`mt-1 w-4 h-4 rounded-full border flex-shrink-0 ${
+                        checkoutOption === "full_delivery"
+                          ? "border-[#691110] bg-[#691110]"
+                          : "border-gray-400"
+                      }`}
+                    />
+                    <div className="flex-1">
+                      <span className="font-semibold text-sm text-gray-900">
+                        Pay in Full — Standard Delivery
+                      </span>
+                      <p className="text-xs text-gray-600 mt-1">
+                        Deliver to your Nigerian or international address.
+                      </p>
+                    </div>
+                  </div>
+                </button>
+              </div>
+
+              {cartEligibility.ineligibleNames.length > 0 && (
+                <div className="mt-3 rounded border border-amber-200 bg-amber-50 p-3 text-xs text-amber-900">
+                  <strong>{pickupLabel} unavailable for this cart:</strong>{" "}
+                  {cartEligibility.ineligibleNames.join(", ")}{" "}
+                  {cartEligibility.ineligibleNames.length === 1 ? "is" : "are"} not
+                  eligible for exhibition pickup. Remove{" "}
+                  {cartEligibility.ineligibleNames.length === 1 ? "it" : "them"} to
+                  check out for exhibition pickup, or continue with standard delivery.
+                </div>
+              )}
+            </div>
+          )}
+
           <div className="text-xl sm:text-2xl my-3">
-            <Title text1={"DELIVERY"} text2={"INFORMATION"} />
+            <Title
+              text1={isPickup ? "PICKUP" : "DELIVERY"}
+              text2={"INFORMATION"}
+            />
           </div>
+
+          {isPickup && (
+            <div className="rounded-lg border border-amber-300 bg-amber-50 p-4 text-sm text-amber-950">
+              <p className="font-semibold text-amber-900">
+                {pickupLabel} — No Delivery Needed
+              </p>
+              <p className="mt-1 text-amber-800">
+                {paymentPlan === "part"
+                  ? `You're paying ${depositPercent}% now to reserve your piece(s). Pay the remaining ${100 - depositPercent}% in person when you pick up at the exhibition.`
+                  : "You're paying 100% upfront for exhibition pickup with zero delivery fee. Bring your pickup code to collect your order."}
+              </p>
+            </div>
+          )}
 
           <div className="flex gap-3">
             <input
@@ -679,144 +828,137 @@ const PlaceOrder = () => {
             required
           />
 
-          <select
-            name="country"
-            value={selectedCountry}
-            onChange={onCountryChange}
-            className="border border-gray-300 rounded py-1.5 px-3.5 w-full"
-            required
-          >
-            <option value="">Select Country</option>
-            <option value="Nigeria">Nigeria</option>
-            <optgroup label="International">
-              {/* <option value="Australia">Australia</option> */}
-              {/* <option value="Belgium">Belgium</option> */}
-              {/* <option value="Cameroon">Cameroon</option> */}
-              <option value="Canada">Canada</option>
-              <option value="France">France</option>
-              {/* <option value="Germany">Germany</option> */}
-              <option value="Ghana">Ghana</option>
-              <option value="Italy">Italy</option>
-              {/* <option value="Netherlands">Netherlands</option> */}
-              <option value="Qatar">Qatar</option>
-              <option value="South Africa">South Africa</option>
-              {/* <option value="Togo">Togo</option> */}
-              {/* <option value="Spain">Spain</option> */}
-              <option value="United Arab Emirates">UAE</option>
-              <option value="United Kingdom">United Kingdom</option>
-              <option value="United States">United States</option>
-            </optgroup>
-          </select>
+          {/* Delivery fields are bypassed completely for Exhibition Pickup */}
+          {!isPickup && (
+            <>
+              <select
+                name="country"
+                value={selectedCountry}
+                onChange={onCountryChange}
+                className="border border-gray-300 rounded py-1.5 px-3.5 w-full"
+                required
+              >
+                <option value="">Select Country</option>
+                <option value="Nigeria">Nigeria</option>
+                <optgroup label="International">
+                  <option value="Canada">Canada</option>
+                  <option value="France">France</option>
+                  <option value="Ghana">Ghana</option>
+                  <option value="Italy">Italy</option>
+                  <option value="Qatar">Qatar</option>
+                  <option value="South Africa">South Africa</option>
+                  <option value="United Arab Emirates">UAE</option>
+                  <option value="United Kingdom">United Kingdom</option>
+                  <option value="United States">United States</option>
+                </optgroup>
+              </select>
 
-          {/* State Selection - Only for Nigeria */}
-          {selectedCountry === "Nigeria" && (
-            <select
-              name="state"
-              value={formData.state}
-              onChange={handleStateChange}
-              className="border border-gray-300 rounded py-1.5 px-3.5 w-full"
-              required
-            >
-              <option value="">Select State</option>
-              <option value="Lagos">Lagos</option>
-              <option value="Oyo">Oyo</option>
-              <option value="North">Northern States</option>
-              <option value="East">Eastern States</option>
-            </select>
-          )}
-
-          {/* Delivery Location - Only shown after state is selected */}
-          {selectedCountry === "Nigeria" &&
-            formData.state &&
-            formData.state !== "North" &&
-            formData.state !== "East" && (
-              <>
+              {selectedCountry === "Nigeria" && (
                 <select
-                  name="location"
-                  value={selectedLocation}
-                  onChange={onLocationChange}
+                  name="state"
+                  value={formData.state}
+                  onChange={handleStateChange}
                   className="border border-gray-300 rounded py-1.5 px-3.5 w-full"
                   required
                 >
-                  <option value="">Select Delivery Area</option>
-                  {filteredLocations.map((loc) => (
-                    <optgroup
-                      key={loc.location}
-                      label={`${
-                        loc.location
-                      } (${currency}${loc.price.toLocaleString()})`}
-                    >
-                      {loc.areas.map((area) => (
-                        <option key={area} value={area}>
-                          {area}
-                        </option>
-                      ))}
-                    </optgroup>
-                  ))}
+                  <option value="">Select State</option>
+                  <option value="Lagos">Lagos</option>
+                  <option value="Oyo">Oyo</option>
+                  <option value="North">Northern States</option>
+                  <option value="East">Eastern States</option>
                 </select>
-                <p className="m-0 p-0 text-xs text-gray-500">
-                  *Shipping fees based on delivery location
-                </p>
-              </>
-            )}
+              )}
 
-          {selectedCountry === "Nigeria" &&
-            formData.state &&
-            (formData.state === "North" || formData.state === "East") && (
-              <>
+              {selectedCountry === "Nigeria" &&
+                formData.state &&
+                formData.state !== "North" &&
+                formData.state !== "East" && (
+                  <>
+                    <select
+                      name="location"
+                      value={selectedLocation}
+                      onChange={onLocationChange}
+                      className="border border-gray-300 rounded py-1.5 px-3.5 w-full"
+                      required
+                    >
+                      <option value="">Select Delivery Area</option>
+                      {filteredLocations.map((loc) => (
+                        <optgroup
+                          key={loc.location}
+                          label={`${loc.location} (${currency}${loc.price.toLocaleString()})`}
+                        >
+                          {loc.areas.map((area) => (
+                            <option key={area} value={area}>
+                              {area}
+                            </option>
+                          ))}
+                        </optgroup>
+                      ))}
+                    </select>
+                    <p className="m-0 p-0 text-xs text-gray-500">
+                      *Shipping fees based on delivery location
+                    </p>
+                  </>
+                )}
+
+              {selectedCountry === "Nigeria" &&
+                formData.state &&
+                (formData.state === "North" || formData.state === "East") && (
+                  <>
+                    <input
+                      type="text"
+                      value={formData.deliveryLocation}
+                      onChange={(e) => {
+                        const val = e.target.value;
+                        setFormData((d) => ({ ...d, deliveryLocation: val }));
+                        const matchingGroup = filteredLocations.find(
+                          (loc) =>
+                            !Array.isArray(loc.areas) ||
+                            loc.areas.length === 0 ||
+                            loc.areas.every(
+                              (a) => !a || a.toString().trim() === "",
+                            ) ||
+                            loc.areas.some((a) =>
+                              a.toLowerCase().includes("other"),
+                            ),
+                        );
+                        if (matchingGroup)
+                          setSelectedLocation(matchingGroup.location);
+                      }}
+                      name="deliveryLocation"
+                      className="border border-gray-300 rounded py-1.5 px-3.5 w-full"
+                      placeholder="Enter state / area"
+                      required
+                    />
+                    <p className="m-0 p-0 text-xs text-gray-500">
+                      *Shipping fees based on delivery location
+                    </p>
+                  </>
+                )}
+
+              <input
+                onChange={onChangeHandler}
+                name="street"
+                value={formData.street}
+                className="border border-gray-300 rounded py-1.5 px-3.5 w-full"
+                type="text"
+                placeholder="Street"
+                required
+              />
+
+              <div className="flex gap-3">
                 <input
-                  type="text"
-                  value={formData.deliveryLocation}
-                  onChange={(e) => {
-                    const val = e.target.value;
-                    setFormData((d) => ({ ...d, deliveryLocation: val }));
-                    // select a matching free-text delivery group so fee is applied
-                    const matchingGroup = filteredLocations.find(
-                      (loc) =>
-                        !Array.isArray(loc.areas) ||
-                        loc.areas.length === 0 ||
-                        loc.areas.every(
-                          (a) => !a || a.toString().trim() === "",
-                        ) ||
-                        loc.areas.some((a) =>
-                          a.toLowerCase().includes("other"),
-                        ),
-                    );
-                    if (matchingGroup)
-                      setSelectedLocation(matchingGroup.location);
-                  }}
-                  name="deliveryLocation"
+                  onChange={onChangeHandler}
+                  name="city"
+                  value={formData.city}
                   className="border border-gray-300 rounded py-1.5 px-3.5 w-full"
-                  placeholder="Enter state / area"
+                  type="text"
+                  placeholder="City"
                   required
                 />
-                <p className="m-0 p-0 text-xs text-gray-500">
-                  *Shipping fees based on delivery location
-                </p>
-              </>
-            )}
-
-          <input
-            onChange={onChangeHandler}
-            name="street"
-            value={formData.street}
-            className="border border-gray-300 rounded py-1.5 px-3.5 w-full"
-            type="text"
-            placeholder="Street"
-            required
-          />
-
-          <div className="flex gap-3">
-            <input
-              onChange={onChangeHandler}
-              name="city"
-              value={formData.city}
-              className="border border-gray-300 rounded py-1.5 px-3.5 w-full"
-              type="text"
-              placeholder="City"
-              required
-            />
-          </div>
+              </div>
+            </>
+          )}
 
           <input
             onChange={onChangeHandler}
@@ -829,18 +971,21 @@ const PlaceOrder = () => {
           />
 
           <p className="text-sm text-gray-700">
-            *Enter a valid email address to receive payment receipt
+            *Enter a valid email address to receive your payment receipt
+            {isPickup ? " and pickup code" : ""}
           </p>
-          <p className="text-md font-bold">
-            NOTE: Please allow us up to 7-10 working days to process your order
-          </p>
+          {!isPickup && (
+            <p className="text-md font-bold">
+              NOTE: Please allow us up to 7-10 working days to process your order
+            </p>
+          )}
         </div>
 
         {/* RIGHT SIDE */}
-        <div className="mt-8">
+        <div className="mt-8 w-full sm:max-w-[460px]">
           {/* Discount Code Section */}
           {isDiscountWaitlistEnabled && (
-            <div className="mt-8 min-w-80 bg-gray-50 p-5 rounded-lg border border-gray-200 mb-8">
+            <div className="mt-4 min-w-80 bg-gray-50 p-5 rounded-lg border border-gray-200 mb-8">
               <h3 className="text-lg font-semibold text-gray-800 mb-4">
                 Apply Discount Code
               </h3>
@@ -925,7 +1070,14 @@ const PlaceOrder = () => {
           )}
 
           <div className="mt-8 min-w-80">
-            <CartTotal discountAmount={getDiscountAmount()} isDeliveryFree={!!(discountData?.isDeliveryFree && !isInternational)} />
+            <CartTotal
+              discountAmount={getDiscountAmount()}
+              isDeliveryFree={!!(discountData?.isDeliveryFree && !isInternational)}
+              paymentPlan={paymentPlan}
+              fulfillmentMethod={fulfillmentMethod}
+              depositPercent={depositPercent}
+              pickupLabel={pickupLabel}
+            />
           </div>
 
           <div className="mt-12">
@@ -954,20 +1106,123 @@ const PlaceOrder = () => {
               {method === "paystack" ? (
                 <button
                   type="button"
+                  disabled={isProcessingPayment}
                   onClick={payWithPaystack}
-                  className="bg-green-600 text-white px-16 py-3 text-sm rounded"
+                  className="bg-green-600 hover:bg-green-700 disabled:opacity-60 disabled:cursor-not-allowed text-white px-12 py-3 text-sm font-semibold rounded transition cursor-pointer"
                 >
-                  Pay with Paystack
+                  {isProcessingPayment
+                    ? "Initializing Payment..."
+                    : paymentPlan === "part"
+                      ? `Pay ${depositPercent}% Deposit (${currency}${convertPrice(getAmountDueNow())})`
+                      : isPickup
+                        ? `Pay Full for Pickup (${currency}${convertPrice(getAmountDueNow())})`
+                        : "Pay with Paystack"}
                 </button>
               ) : (
                 <p className="text-sm text-right text-gray-700 pt-3">
                   *select paystack for online payment
                 </p>
               )}
+              {paymentPlan === "part" && getBalanceDueAtPickup() > 0 && (
+                <p className="text-xs text-amber-800 mt-2">
+                  Remaining {currency}
+                  {convertPrice(getBalanceDueAtPickup())} payable in person at{" "}
+                  {pickupLabel}.
+                </p>
+              )}
             </div>
           </div>
         </div>
       </form>
+
+      {/* Exhibition Pickup Confirmation Modal */}
+      {pickupConfirmation && (
+        <div className="fixed inset-0 bg-black/70 flex items-center justify-center z-50 px-4">
+          <div className="bg-white rounded-2xl shadow-2xl max-w-md w-full p-6 sm:p-8 text-center">
+            <div className="inline-flex items-center justify-center w-12 h-12 rounded-full bg-green-100 text-green-700 text-2xl font-bold mb-3">
+              ✓
+            </div>
+            <h2 className="text-2xl font-bold text-gray-900">
+              {pickupConfirmation.paymentPlan === "part"
+                ? "Order Reserved!"
+                : "Pickup Order Confirmed!"}
+            </h2>
+            <p className="text-sm text-gray-600 mt-1">
+              We&apos;ve sent your confirmation receipt to{" "}
+              <span className="font-medium text-gray-900">
+                {pickupConfirmation.email}
+              </span>
+            </p>
+
+            {pickupConfirmation.pickupCode && (
+              <div className="mt-5 rounded-xl border-2 border-amber-400 bg-amber-50 p-4">
+                <p className="text-xs font-semibold uppercase tracking-wider text-amber-900">
+                  {pickupConfirmation.pickupLabel} Code
+                </p>
+                <p className="text-2xl font-extrabold tracking-widest text-gray-900 mt-1">
+                  {pickupConfirmation.pickupCode}
+                </p>
+                <button
+                  type="button"
+                  onClick={() => {
+                    navigator.clipboard?.writeText(pickupConfirmation.pickupCode);
+                    toast.success("Pickup code copied!");
+                  }}
+                  className="mt-2 text-xs font-semibold text-amber-900 underline cursor-pointer"
+                >
+                  Copy Pickup Code
+                </button>
+              </div>
+            )}
+
+            <div className="mt-5 bg-gray-50 rounded-xl p-4 text-sm space-y-1.5 text-left border border-gray-200">
+              <div className="flex justify-between">
+                <span className="text-gray-600">Order ID</span>
+                <span className="font-mono text-xs font-semibold text-gray-900">
+                  {pickupConfirmation.orderId}
+                </span>
+              </div>
+              <div className="flex justify-between">
+                <span className="text-gray-600">Order Total</span>
+                <span className="font-semibold text-gray-900">
+                  ₦{Number(pickupConfirmation.totalAmount || 0).toLocaleString()}
+                </span>
+              </div>
+              <div className="flex justify-between text-green-700 font-semibold">
+                <span>Paid Now</span>
+                <span>
+                  ₦{Number(pickupConfirmation.amountPaid || 0).toLocaleString()}
+                </span>
+              </div>
+              <div className="flex justify-between pt-1.5 border-t border-gray-200 font-bold text-amber-900">
+                <span>Balance Due at Pickup</span>
+                <span>
+                  {Number(pickupConfirmation.balanceDue || 0) > 0
+                    ? `₦${Number(pickupConfirmation.balanceDue).toLocaleString()}`
+                    : "₦0 (Paid in Full)"}
+                </span>
+              </div>
+            </div>
+
+            <p className="text-xs text-gray-500 mt-4">
+              Please screenshot or save your pickup code and present it at the
+              Aesthesia Haven booth.
+            </p>
+
+            <button
+              type="button"
+              onClick={() => {
+                const goHome = pickupConfirmation.wasGuest;
+                setPickupConfirmation(null);
+                navigate(goHome ? "/" : "/orders");
+              }}
+              className="mt-5 w-full bg-[#691110] hover:bg-red-900 text-white py-3 rounded-lg font-semibold transition cursor-pointer"
+            >
+              {pickupConfirmation.wasGuest ? "Continue Shopping" : "View My Orders"}
+            </button>
+          </div>
+        </div>
+      )}
 
       {showModal && (
         <div className="fixed inset-0 bg-black/90 flex items-center justify-center z-50">
@@ -1038,7 +1293,7 @@ const PlaceOrder = () => {
                   setIsGuestMode(true);
                   setShowAuthModal(false);
                   toast.info(
-                    "Proceeding as guest. Please fill in all delivery information.",
+                    "Proceeding as guest. Please fill in your details.",
                   );
                 }}
                 className="w-full bg-green-600 text-white py-3 rounded font-semibold hover:bg-green-700 transition duration-200"

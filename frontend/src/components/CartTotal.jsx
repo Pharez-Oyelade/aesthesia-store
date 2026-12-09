@@ -2,12 +2,18 @@ import React, { useContext } from "react";
 import { shopContext } from "../context/ShopContext";
 import Title from "./Title";
 
-const CartTotal = ({ discountAmount = 0, isDeliveryFree = false }) => {
+const CartTotal = ({
+  discountAmount = 0,
+  isDeliveryFree = false,
+  paymentPlan = "full",
+  fulfillmentMethod = "delivery",
+  depositPercent = 50,
+  pickupLabel = "Exhibition Pickup",
+}) => {
   const {
     currency,
-    delivery_fee,
+    currencyCode,
     getCartAmount,
-    formatPrice,
     convertPrice,
     getShippingCost,
     isInternational,
@@ -17,12 +23,18 @@ const CartTotal = ({ discountAmount = 0, isDeliveryFree = false }) => {
     CUSTOM_COLOR_FEE,
   } = useContext(shopContext);
 
+  const isPickup = fulfillmentMethod === "pickup";
+  const isPartPayment = paymentPlan === "part";
   const plusSizeFee = getPlusSizeFee();
   const customColorFee = getCustomColorFee();
-  const effectiveShipping = isDeliveryFree ? 0 : getShippingCost();
+  const effectiveShipping = isPickup || isDeliveryFree ? 0 : getShippingCost();
   const subtotal =
     getCartAmount() + effectiveShipping + plusSizeFee + customColorFee;
-  const finalTotal = subtotal - discountAmount;
+  const finalTotal = getCartAmount() === 0 ? 0 : Math.max(subtotal - discountAmount, 0);
+  const depositAmount = isPartPayment
+    ? Math.ceil((finalTotal * depositPercent) / 100)
+    : finalTotal;
+  const balanceDue = Math.max(finalTotal - depositAmount, 0);
 
   return (
     <div className="w-full">
@@ -40,8 +52,17 @@ const CartTotal = ({ discountAmount = 0, isDeliveryFree = false }) => {
         </div>
         <hr />
         <div className="flex justify-between">
-          <p>Shipping Fee {isInternational ? "(international)" : "(local)"}</p>
-          {isDeliveryFree ? (
+          <p>
+            Shipping Fee{" "}
+            {isPickup
+              ? `(${pickupLabel})`
+              : isInternational
+                ? "(international)"
+                : "(local)"}
+          </p>
+          {isPickup ? (
+            <p className="text-green-600 font-medium">Free (Pickup)</p>
+          ) : isDeliveryFree ? (
             <p className="text-green-600 font-medium">Free</p>
           ) : (
             <p>
@@ -106,18 +127,39 @@ const CartTotal = ({ discountAmount = 0, isDeliveryFree = false }) => {
           </>
         )}
 
-        {/* <div className="flex justify-between">
-          <p>VAT 7.5%</p>
-          <p>{formatPrice(getVAT())}</p>
-        </div>
-        <hr /> */}
         <div className="flex justify-between">
-          <b>Total</b>
+          <b>{isPartPayment ? "Order Total" : "Total"}</b>
           <b>
             {currency}
-            {convertPrice(getCartAmount() === 0 ? 0 : finalTotal)}
+            {convertPrice(finalTotal)}
           </b>
         </div>
+
+        {isPartPayment && finalTotal > 0 && (
+          <>
+            <hr />
+            <div className="flex justify-between text-green-700 font-semibold text-base">
+              <p>Pay Now ({depositPercent}% Deposit)</p>
+              <p>
+                {currency}
+                {convertPrice(depositAmount)}
+              </p>
+            </div>
+            <div className="flex justify-between text-amber-800 font-semibold">
+              <p>Balance Due at {pickupLabel} ({100 - depositPercent}%)</p>
+              <p>
+                {currency}
+                {convertPrice(balanceDue)}
+              </p>
+            </div>
+          </>
+        )}
+
+        {currencyCode !== "NGN" && depositAmount > 0 && (
+          <p className="text-xs text-gray-500 pt-1">
+            Paystack charges in NGN: ₦{depositAmount.toLocaleString("en-NG")}
+          </p>
+        )}
       </div>
     </div>
   );

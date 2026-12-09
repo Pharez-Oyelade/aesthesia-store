@@ -67,6 +67,7 @@ const Product = () => {
     CUSTOM_COLOR_FEE,
     isPlusSize,
     isCustomColor,
+    paymentConfig,
   } = useContext(shopContext);
 
   const [productData, setProductData] = useState(null);
@@ -790,6 +791,31 @@ const Product = () => {
                         </span>
                       )}
                     </p>
+                  )}
+                  {paymentConfig?.enabled && productData?.partPaymentEnabled && (
+                    <div className="mt-3 rounded-xl border border-amber-200 bg-amber-50/80 px-3.5 py-2.5 text-xs sm:text-sm text-amber-950">
+                      <p className="font-semibold text-amber-900">
+                        {paymentConfig.pickupLabel || "Exhibition Pickup"} Available (No Delivery Fee)
+                      </p>
+                      <p className="mt-0.5 text-amber-800">
+                        Reserve with a{" "}
+                        <span className="font-semibold">
+                          {paymentConfig.depositPercent || 50}% deposit (
+                          {currency}
+                          {convertPrice(
+                            Math.ceil(
+                              ((hasPieceOptions && !selectedPiece && cardPricing.showFromPrefix
+                                ? cardPricing.lowestOptionPrice + totalUnitFees
+                                : unitTotalPrice) *
+                                (paymentConfig.depositPercent || 50)) /
+                                100,
+                            ),
+                          )}
+                          )
+                        </span>{" "}
+                        and pay the rest at pickup, or pay 100% upfront for pickup.
+                      </p>
+                    </div>
                   )}
                 </div>
 
