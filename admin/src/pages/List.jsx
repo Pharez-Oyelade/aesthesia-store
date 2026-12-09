@@ -47,6 +47,7 @@ const List = ({ token }) => {
     salePrice: "",
     preorder: false,
     soldOut: false,
+    partPaymentEnabled: false,
     weight: "",
     fitLength: [],
     colors: [],
@@ -60,6 +61,31 @@ const List = ({ token }) => {
   const [showSearch, setShowSearch] = useState(false);
 
   const [isSaving, setIsSaving] = useState(false);
+  const [bulkUpdatingPartPay, setBulkUpdatingPartPay] = useState(false);
+
+  const handleBulkPartPayment = async (productIds, enabled) => {
+    if (!Array.isArray(productIds) || productIds.length === 0) return;
+    setBulkUpdatingPartPay(true);
+    try {
+      const response = await axios.post(
+        backendUrl + "/api/product/bulk-part-payment",
+        { productIds, partPaymentEnabled: enabled },
+        { headers: { token } },
+      );
+      if (response.data.success) {
+        toast.success(
+          `${enabled ? "Enabled" : "Disabled"} part payment for ${response.data.matchedCount || productIds.length} product(s)`,
+        );
+        await fetchList();
+      } else {
+        toast.error(response.data.message);
+      }
+    } catch (error) {
+      toast.error(error.response?.data?.message || error.message);
+    } finally {
+      setBulkUpdatingPartPay(false);
+    }
+  };
 
   const FEATURE_EDIT_PRODUCTS = true;
 
@@ -154,6 +180,7 @@ const List = ({ token }) => {
     const isDrop = Boolean(item.isSingleDrop || !item.section);
     if (releaseFilter === "single-drop" && !isDrop) return false;
     if (releaseFilter === "collection" && isDrop) return false;
+    if (releaseFilter === "part-payment" && !item.partPaymentEnabled) return false;
 
     const q = search.toLowerCase().trim();
     if (!q) return true;
@@ -185,25 +212,59 @@ const List = ({ token }) => {
           </button>
         </div>
 
-        <div className="flex flex-wrap gap-2 mb-4">
-          {[
-            { id: "all", label: "All" },
-            { id: "collection", label: "Collections" },
-            { id: "single-drop", label: "Single Drops" },
-          ].map((tab) => (
-            <button
-              key={tab.id}
-              type="button"
-              onClick={() => setReleaseFilter(tab.id)}
-              className={`px-3.5 py-1.5 rounded-full text-sm font-semibold transition cursor-pointer ${
-                releaseFilter === tab.id
-                  ? "bg-red-700 text-white shadow-sm"
-                  : "bg-gray-100 text-gray-700 hover:bg-gray-200"
-              }`}
-            >
-              {tab.label}
-            </button>
-          ))}
+        <div className="flex flex-wrap items-center justify-between gap-2 mb-4">
+          <div className="flex flex-wrap gap-2">
+            {[
+              { id: "all", label: "All" },
+              { id: "collection", label: "Collections" },
+              { id: "single-drop", label: "Single Drops" },
+              { id: "part-payment", label: "Part Pay / Pickup" },
+            ].map((tab) => (
+              <button
+                key={tab.id}
+                type="button"
+                onClick={() => setReleaseFilter(tab.id)}
+                className={`px-3.5 py-1.5 rounded-full text-sm font-semibold transition cursor-pointer ${
+                  releaseFilter === tab.id
+                    ? "bg-red-700 text-white shadow-sm"
+                    : "bg-gray-100 text-gray-700 hover:bg-gray-200"
+                }`}
+              >
+                {tab.label}
+              </button>
+            ))}
+          </div>
+
+          {filteredList.length > 0 && (
+            <div className="flex flex-wrap gap-2">
+              <button
+                type="button"
+                disabled={bulkUpdatingPartPay}
+                onClick={() =>
+                  handleBulkPartPayment(
+                    filteredList.map((p) => p._id),
+                    true,
+                  )
+                }
+                className="px-3 py-1.5 rounded-lg text-xs font-semibold bg-amber-100 text-amber-900 hover:bg-amber-200 disabled:opacity-50 transition cursor-pointer"
+              >
+                Enable Part Pay ({filteredList.length})
+              </button>
+              <button
+                type="button"
+                disabled={bulkUpdatingPartPay}
+                onClick={() =>
+                  handleBulkPartPayment(
+                    filteredList.map((p) => p._id),
+                    false,
+                  )
+                }
+                className="px-3 py-1.5 rounded-lg text-xs font-semibold bg-gray-100 text-gray-700 hover:bg-gray-200 disabled:opacity-50 transition cursor-pointer"
+              >
+                Disable Part Pay ({filteredList.length})
+              </button>
+            </div>
+          )}
         </div>
 
         {showSearch && (
@@ -235,14 +296,21 @@ const List = ({ token }) => {
               />
               <div className="flex flex-col gap-1">
                 <p className="font-medium">{item.name}</p>
-                {item.sellPiecesSeparately &&
-                  Array.isArray(item.setPieces) &&
-                  item.setPieces.length > 0 && (
-                    <span className="inline-block w-fit px-2 py-0.5 text-[11px] font-semibold rounded-full bg-purple-100 text-purple-800">
-                      Set + {item.setPieces.length} piece
-                      {item.setPieces.length === 1 ? "" : "s"}
+                <div className="flex flex-wrap gap-1.5">
+                  {item.sellPiecesSeparately &&
+                    Array.isArray(item.setPieces) &&
+                    item.setPieces.length > 0 && (
+                      <span className="inline-block w-fit px-2 py-0.5 text-[11px] font-semibold rounded-full bg-purple-100 text-purple-800">
+                        Set + {item.setPieces.length} piece
+                        {item.setPieces.length === 1 ? "" : "s"}
+                      </span>
+                    )}
+                  {item.partPaymentEnabled && (
+                    <span className="inline-block w-fit px-2 py-0.5 text-[11px] font-semibold rounded-full bg-amber-100 text-amber-900 border border-amber-200">
+                      50% Part Pay / Pickup
                     </span>
                   )}
+                </div>
               </div>
               <div>
                 {item.isSingleDrop || !item.section ? (
@@ -307,6 +375,7 @@ const List = ({ token }) => {
                         bestseller: item.bestseller || false,
                         preorder: item.preorder || false,
                         soldOut: item.soldOut || false,
+                        partPaymentEnabled: Boolean(item.partPaymentEnabled),
                         onSale: item.onSale || false,
                         salePrice:
                           item.salePrice !== undefined &&
@@ -343,6 +412,25 @@ const List = ({ token }) => {
                     className="bg-blue-100 text-blue-700 rounded-full px-4 py-1 font-bold hover:bg-blue-200"
                   >
                     Edit
+                  </button>
+                )}
+                {FEATURE_EDIT_PRODUCTS && (
+                  <button
+                    type="button"
+                    disabled={bulkUpdatingPartPay}
+                    onClick={() =>
+                      handleBulkPartPayment(
+                        [item._id],
+                        !item.partPaymentEnabled,
+                      )
+                    }
+                    className={`rounded-full px-3 py-1 text-xs font-bold transition cursor-pointer ${
+                      item.partPaymentEnabled
+                        ? "bg-amber-100 text-amber-900 hover:bg-amber-200"
+                        : "bg-gray-100 text-gray-600 hover:bg-gray-200"
+                    }`}
+                  >
+                    {item.partPaymentEnabled ? "Part Pay: ON" : "Part Pay: OFF"}
                   </button>
                 )}
               </div>
@@ -416,6 +504,10 @@ const List = ({ token }) => {
                   formData.append("bestseller", editFields.bestseller);
                   formData.append("preorder", editFields.preorder);
                   formData.append("soldOut", editFields.soldOut);
+                  formData.append(
+                    "partPaymentEnabled",
+                    Boolean(editFields.partPaymentEnabled),
+                  );
                   formData.append("onSale", editFields.onSale);
                   formData.append("salePrice", editFields.salePrice || "0");
                   formData.append("sizes", JSON.stringify(editFields.sizes));
@@ -752,6 +844,21 @@ const List = ({ token }) => {
                       setEditFields((f) => ({
                         ...f,
                         soldOut: e.target.checked,
+                      }))
+                    }
+                  />
+                </label>
+
+                <label className="font-medium text-amber-900">
+                  Part Pay / Pickup
+                  <input
+                    type="checkbox"
+                    className="ml-2 accent-amber-600"
+                    checked={Boolean(editFields.partPaymentEnabled)}
+                    onChange={(e) =>
+                      setEditFields((f) => ({
+                        ...f,
+                        partPaymentEnabled: e.target.checked,
                       }))
                     }
                   />
