@@ -6,7 +6,10 @@ import { useNavigate } from "react-router-dom";
 import axios from "axios";
 import api from "../utils/axiosConfig";
 import authService from "../services/authService";
-import { isDiscountWaitlistEnabled } from "../config/features";
+import {
+  defaultPartPaymentConfig,
+  isDiscountWaitlistEnabled,
+} from "../config/features";
 import { updateMetaAdvancedMatching } from "../utils/metaPixel";
 import {
   filterVisibleCollections,
@@ -43,7 +46,7 @@ const deliveryFees = {
   "Lagos Island 3": 8000,
   "Lagos Mainland 1": 4000,
   "Lagos Mainland 2": 5000,
-  "Lagos Mainland 3": 6000,
+  "Lagos Mainland 3": 5000,
 };
 
 const localDelivery = [
@@ -240,6 +243,7 @@ const ShopContextProvider = (props) => {
 
   const [campaign, setCampaign] = useState(null);
   const [showPopup, setShowPopup] = useState(false);
+  const [paymentConfig, setPaymentConfig] = useState(defaultPartPaymentConfig);
 
   // get campaigns on mount
   useEffect(() => {
@@ -749,6 +753,20 @@ const ShopContextProvider = (props) => {
     }
   };
 
+  const getPaymentConfig = async () => {
+    try {
+      const response = await axios.get(backendUrl + "/api/order/payment-config");
+      if (response.data?.success && response.data.partPayment) {
+        setPaymentConfig((prev) => ({
+          ...prev,
+          ...response.data.partPayment,
+        }));
+      }
+    } catch (error) {
+      console.error("Error fetching payment config:", error);
+    }
+  };
+
   const getProductsData = async () => {
     setRawProductsLoading(true);
     try {
@@ -989,6 +1007,7 @@ const ShopContextProvider = (props) => {
     // are filtered before products are exposed to the UI.
     getProductsData();
     getCollectionData();
+    getPaymentConfig();
 
     // Defer auth and user data loading
     const timer2 = setTimeout(() => {
@@ -1130,6 +1149,7 @@ const ShopContextProvider = (props) => {
     campaign,
     showPopup,
     setShowPopup,
+    paymentConfig,
   };
 
   return (

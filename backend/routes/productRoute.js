@@ -5,6 +5,7 @@ import {
   removeProduct,
   singleProduct,
   updateProduct,
+  bulkUpdatePartPayment,
 } from "../controllers/productController.js";
 import upload from "../middleware/multer.js";
 import adminAuth from "../middleware/adminAuth.js";
@@ -34,6 +35,9 @@ productRouter.post(
 
 // Route for removing a product
 productRouter.post("/remove", adminAuth, removeProduct);
+
+// Bulk toggle part-payment / exhibition pickup eligibility
+productRouter.post("/bulk-part-payment", adminAuth, bulkUpdatePartPayment);
 
 // Route for getting single product details
 productRouter.post("/single", singleProduct);

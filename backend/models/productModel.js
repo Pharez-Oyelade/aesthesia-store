@@ -89,6 +89,16 @@ const productSchema = new mongoose.Schema({
     type: Boolean,
     default: false,
   },
+  partPaymentEnabled: {
+    type: Boolean,
+    default: false,
+  },
+  partPaymentDepositPercent: {
+    type: Number,
+    default: null,
+    min: 1,
+    max: 99,
+  },
 
   // weight for international orders
   weight: {

@@ -95,7 +95,15 @@ const authLimiter = rateLimit({
   skipSuccessfulRequests: true,
 });
 
-// Apply general rate limiter to all routes
+// Mount Paystack webhook BEFORE global rate limiter and JSON body parser
+// so raw buffer HMAC verification succeeds and Paystack retries aren't 429-throttled.
+app.post(
+  "/api/order/webhook/paystack",
+  express.raw({ type: "application/json" }),
+  paystackWebhook,
+);
+
+// Apply general rate limiter to all other routes
 app.use(limiter);
 
 // 3. Compression
@@ -119,12 +127,6 @@ app.use(
     maxAge: 86400, // Cache preflight for 24 hours
     optionsSuccessStatus: 204,
   }),
-);
-
-app.post(
-  "/api/order/webhook/paystack",
-  express.raw({ type: "application/json" }),
-  paystackWebhook,
 );
 
 // 5. Body parser with size limits (prevent payload attacks)

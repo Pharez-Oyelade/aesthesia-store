@@ -10,8 +10,13 @@ function isEmailNotificationsEnabled() {
   return process.env.EMAIL_NOTIFICATIONS_ENABLED === "true";
 }
 
-const resend = new Resend(process.env.RESEND_API_KEY);
-const FROM_EMAIL = process.env.FROM_EMAIL;
+let resendClient = null;
+function getResendClient() {
+  if (!resendClient) {
+    resendClient = new Resend(process.env.RESEND_API_KEY);
+  }
+  return resendClient;
+}
 
 // --- ORDER CONFIRMATION ---
 export async function sendOrderConfirmationEmail({ to, order }) {
@@ -30,7 +35,10 @@ export async function sendOrderStatusEmail({ to, orderId, newStatus }) {
 }
 
 // ADMIN NOTIFICATION FOR NEW ORDER
-export async function sendNewOrderAdminNotification({ order }) {
+export async function sendNewOrderAdminNotification({
+  order,
+  isRecovery = false,
+}) {
   if (!isEmailNotificationsEnabled()) return;
 
   const raw = process.env.ADMIN_EMAIL_ADDRESS || "";
@@ -66,11 +74,27 @@ export async function sendNewOrderAdminNotification({ order }) {
     return;
   }
 
-  const subject = `New Order Received #${order._id}`;
-  const html = adminOrderConfirmationTemplate(order);
+  const subject = isRecovery
+    ? `⚠️ Recovery Order Needs Attention #${order._id}`
+    : order?.fulfillmentMethod === "pickup"
+      ? `New Exhibition Pickup Order #${order._id}${order?.pickupDetails?.pickupCode ? ` (${order.pickupDetails.pickupCode})` : ""}`
+      : `New Order Received #${order._id}`;
+  const html = adminOrderConfirmationTemplate(order, { isRecovery });
 
   // sendEmail expects either a single email or an array; pass array to be explicit
   return sendEmail({ to: validRecipients, subject, html });
+}
+
+// --- BALANCE PAYMENT RECEIPT ---
+export async function sendBalancePaymentReceiptEmail({
+  to,
+  order,
+  paymentEntry,
+}) {
+  if (!isEmailNotificationsEnabled()) return;
+  const subject = `Balance Payment Receipt — Order #${order._id}`;
+  const html = balancePaymentReceiptTemplate(order, paymentEntry);
+  return sendEmail({ to, subject, html });
 }
 
 //  --- SEND PASSWORD RESET EMAIL ---
@@ -107,12 +131,14 @@ export async function sendPromoEmail({
 }
 
 async function sendEmail({ to, subject, html }) {
-  if (!process.env.RESEND_API_KEY || !FROM_EMAIL) {
+  const fromEmail = process.env.FROM_EMAIL;
+  if (!process.env.RESEND_API_KEY || !fromEmail) {
     throw new Error(
       "Email not configured (RESEND_API_KEY or FROM_EMAIL missing).",
     );
   }
 
+  const resend = getResendClient();
   const recipients = Array.isArray(to) ? to : [to];
 
   // Retry transient network errors (DNS failures, timeouts, connection resets)
@@ -120,7 +146,7 @@ async function sendEmail({ to, subject, html }) {
   for (let attempt = 1; attempt <= maxAttempts; attempt++) {
     try {
       const { error } = await resend.emails.send({
-        from: FROM_EMAIL,
+        from: fromEmail,
         to: recipients,
         subject,
         html,
@@ -223,22 +249,80 @@ function formatOrderItemDetailsHtml(item) {
     );
   }
 
+  const extraFees = [];
+  if (Number(item.plusSizeFee) > 0) {
+    extraFees.push(`Plus Size +₦${Number(item.plusSizeFee).toLocaleString()}/unit`);
+  }
+  if (Number(item.customColorFee) > 0) {
+    extraFees.push(`Custom Color +₦${Number(item.customColorFee).toLocaleString()}/unit`);
+  }
+  if (extraFees.length > 0) {
+    details.push(
+      `<div style="font-size: 12px; color: #6b7280; margin-top: 2px;">Extras: ${extraFees.join(" · ")}</div>`,
+    );
+  }
+
   return details.join("");
 }
 
+function getOrderFinancials(order = {}) {
+  const totalAmount = Number(order.totalAmount) || Number(order.amount) || 0;
+  const isLegacyPaid = Boolean(
+    order.payment && (!order.paymentStatus || order.paymentStatus === "unpaid"),
+  );
+  const amountPaid = isLegacyPaid
+    ? totalAmount
+    : typeof order.amountPaid === "number"
+      ? order.amountPaid
+      : order.payment
+        ? totalAmount
+        : 0;
+  const balanceDue = isLegacyPaid
+    ? 0
+    : typeof order.balanceDue === "number"
+      ? order.balanceDue
+      : Math.max(totalAmount - amountPaid, 0);
+  const isPartPayment = order.paymentPlan === "part" || balanceDue > 0;
+  const isPickup = order.fulfillmentMethod === "pickup";
+  const pickupCode = order.pickupDetails?.pickupCode || "";
+  const pickupLabel = order.pickupDetails?.eventLabel || "Exhibition Pickup";
+
+  return {
+    totalAmount,
+    amountPaid,
+    balanceDue,
+    isPartPayment,
+    isPickup,
+    pickupCode,
+    pickupLabel,
+    depositPercentage: order.depositPercentage || 50,
+  };
+}
+
+function getOrderItemDisplayAmount(it = {}) {
+  if (Number(it.lineTotal) > 0) return Number(it.lineTotal);
+  const qty = Number(it.quantity) || 1;
+  const unit =
+    (Number(it.price) || 0) +
+    (Number(it.plusSizeFee) || 0) +
+    (Number(it.customColorFee) || 0);
+  return unit * qty;
+}
+
 function orderConfirmationTemplate(order) {
+  const fin = getOrderFinancials(order);
   const itemsList = (order.items || [])
     .map(
       (it) => `
       <tr>
         <td style="padding: 12px 8px; border-bottom: 1px solid #e5e7eb;">
-          <div style="font-weight: 500; color: #111827; margin-bottom: 4px;">${
-            it.name || it.title
-          }</div>
+          <div style="font-weight: 500; color: #111827; margin-bottom: 4px;">${escapeHtml(
+            it.name || it.title || "",
+          )}</div>
           ${formatOrderItemDetailsHtml(it)}
           ${
             it.description
-              ? `<div style="font-size: 13px; color: #6b7280; margin-top: 4px;">${it.description}</div>`
+              ? `<div style="font-size: 13px; color: #6b7280; margin-top: 4px;">${escapeHtml(it.description)}</div>`
               : ""
           }
         </td>
@@ -246,14 +330,15 @@ function orderConfirmationTemplate(order) {
           it.quantity || 1
         }</td>
         <td style="padding: 12px 8px; text-align:right; border-bottom: 1px solid #e5e7eb; font-weight: 500; color: #111827;">
-          ${it.price ? `₦${Number(it.price).toLocaleString()}` : ""}
+          ${getOrderItemDisplayAmount(it) > 0 ? `₦${getOrderItemDisplayAmount(it).toLocaleString()}` : ""}
         </td>
       </tr>`,
     )
     .join("");
 
-  const orderDate = order.createdAt
-    ? new Date(order.createdAt).toLocaleDateString("en-US", {
+  const orderTimestamp = order.date || order.createdAt;
+  const orderDate = orderTimestamp
+    ? new Date(orderTimestamp).toLocaleDateString("en-US", {
         year: "numeric",
         month: "long",
         day: "numeric",
@@ -263,6 +348,55 @@ function orderConfirmationTemplate(order) {
         month: "long",
         day: "numeric",
       });
+
+  const pickupBannerHtml = fin.isPickup
+    ? `
+            <tr>
+              <td style="padding: 0 30px 25px;">
+                <table role="presentation" cellspacing="0" cellpadding="0" border="0" width="100%" style="background: #fef3c7; border: 2px solid #f59e0b; border-radius: 10px; padding: 20px; text-align: center;">
+                  <tr>
+                    <td>
+                      <p style="margin: 0 0 6px; color: #92400e; font-size: 12px; font-weight: 700; text-transform: uppercase; letter-spacing: 1px;">${escapeHtml(fin.pickupLabel)} Code</p>
+                      <p style="margin: 0 0 8px; color: #111827; font-size: 28px; font-weight: 800; letter-spacing: 2px;">${escapeHtml(fin.pickupCode || String(order._id))}</p>
+                      <p style="margin: 0; color: #78350f; font-size: 13px;">
+                        ${
+                          fin.balanceDue > 0
+                            ? `Present this code at the exhibition booth and settle your remaining balance of <strong>₦${fin.balanceDue.toLocaleString()}</strong> upon pickup.`
+                            : `Your order is paid in full! Present this code at the exhibition booth to collect your items.`
+                        }
+                      </p>
+                    </td>
+                  </tr>
+                </table>
+              </td>
+            </tr>`
+    : "";
+
+  const totalSectionHtml = fin.isPartPayment
+    ? `
+                      <table role="presentation" cellspacing="0" cellpadding="0" border="0" width="100%">
+                        <tr>
+                          <td style="color: #4b5563; font-size: 15px; padding-bottom: 8px;">Order Total</td>
+                          <td style="text-align: right; color: #111827; font-size: 16px; font-weight: 600; padding-bottom: 8px;">₦${fin.totalAmount.toLocaleString()}</td>
+                        </tr>
+                        <tr>
+                          <td style="color: #065f46; font-size: 16px; font-weight: 600; padding-bottom: 8px;">Paid Now (${fin.depositPercentage}% Deposit)</td>
+                          <td style="text-align: right; color: #065f46; font-size: 20px; font-weight: 700; padding-bottom: 8px;">₦${fin.amountPaid.toLocaleString()}</td>
+                        </tr>
+                        <tr>
+                          <td style="color: #92400e; font-size: 16px; font-weight: 700; border-top: 1px solid #e5e7eb; padding-top: 10px;">Balance Due at Pickup</td>
+                          <td style="text-align: right; color: #b45309; font-size: 22px; font-weight: 700; border-top: 1px solid #e5e7eb; padding-top: 10px;">₦${fin.balanceDue.toLocaleString()}</td>
+                        </tr>
+                      </table>`
+    : `
+                      <table role="presentation" cellspacing="0" cellpadding="0" border="0" width="100%">
+                        <tr>
+                          <td style="color: #111827; font-size: 18px; font-weight: 600;">Total Paid</td>
+                          <td style="text-align: right; color: #111827; font-size: 24px; font-weight: 700;">
+                            ₦${fin.totalAmount.toLocaleString()}
+                          </td>
+                        </tr>
+                      </table>`;
 
   return `
   <!DOCTYPE html>
@@ -352,26 +486,25 @@ function orderConfirmationTemplate(order) {
                 <table role="presentation" cellspacing="0" cellpadding="0" border="0" width="100%">
                   <tr>
                     <td style="background: #f9fafb; padding: 20px; border-radius: 8px; border: 2px solid #e5e7eb;">
-                      <table role="presentation" cellspacing="0" cellpadding="0" border="0" width="100%">
-                        <tr>
-                          <td style="color: #111827; font-size: 18px; font-weight: 600;">Total Amount</td>
-                          <td style="text-align: right; color: #111827; font-size: 24px; font-weight: 700;">
-                            ₦${Number(order.amount).toLocaleString()}
-                          </td>
-                        </tr>
-                      </table>
+                      ${totalSectionHtml}
                     </td>
                   </tr>
                 </table>
               </td>
             </tr>
 
-            <!-- Shipping Address -->
+            ${pickupBannerHtml}
+
+            <!-- Shipping / Pickup Details -->
             <tr>
               <td style="padding: 0 30px 30px;">
-                <h2 style="margin: 0 0 16px; color: #111827; font-size: 20px; font-weight: 600;">Shipping Address</h2>
+                <h2 style="margin: 0 0 16px; color: #111827; font-size: 20px; font-weight: 600;">${fin.isPickup ? "Pickup & Contact Information" : "Shipping Address"}</h2>
                 <div style="background: #f9fafb; border: 1px solid #e5e7eb; border-radius: 8px; padding: 20px; color: #374151; font-size: 15px; line-height: 1.8;">
-                  ${formatAddress(order.address)}
+                  ${
+                    fin.isPickup
+                      ? `<div style="font-weight: 600; color: #111827; margin-bottom: 6px;">${escapeHtml(fin.pickupLabel)} (No delivery required)</div>${formatAddress(order.address)}`
+                      : formatAddress(order.address)
+                  }
                 </div>
               </td>
             </tr>
@@ -384,9 +517,19 @@ function orderConfirmationTemplate(order) {
                     <td>
                       <h3 style="margin: 0 0 12px; color: #1e40af; font-size: 16px; font-weight: 600;">📦 What's Next?</h3>
                       <ul style="margin: 0; padding-left: 20px; color: #374151; font-size: 14px; line-height: 1.8;">
+                        ${
+                          fin.isPickup
+                            ? `
+                        <li>We'll reserve and prepare your piece(s) for pickup at the exhibition</li>
+                        <li>Bring your pickup code (<strong>${escapeHtml(fin.pickupCode || String(order._id))}</strong>) to the Aesthesia Haven booth</li>
+                        ${fin.balanceDue > 0 ? `<li>Pay the remaining balance of <strong>₦${fin.balanceDue.toLocaleString()}</strong> in person when collecting your order</li>` : `<li>Your order is already paid in full — simply collect it at the booth!</li>`}
+                        `
+                            : `
                         <li>We'll prepare your order for shipment</li>
                         <li>You'll receive a shipping confirmation email with tracking details</li>
                         <li>Track your order status in your account dashboard</li>
+                        `
+                        }
                       </ul>
                     </td>
                   </tr>
@@ -442,6 +585,12 @@ function orderStatusTemplate(orderId, newStatus) {
       icon: "📦",
       message: "Your order has been processed",
     },
+    "ready for pickup": {
+      color: "#d97706",
+      bg: "#fef3c7",
+      icon: "🛍️",
+      message: "Your order is ready for pickup at the exhibition!",
+    },
     shipped: {
       color: "#8b5cf6",
       bg: "#ede9fe",
@@ -453,6 +602,12 @@ function orderStatusTemplate(orderId, newStatus) {
       bg: "#d1fae5",
       icon: "📦✅",
       message: "Your order has been delivered",
+    },
+    "picked up": {
+      color: "#10b981",
+      bg: "#d1fae5",
+      icon: "✅",
+      message: "Your order has been picked up. Thank you for shopping with Aesthesia Haven!",
     },
     cancelled: {
       color: "#ef4444",
@@ -628,19 +783,25 @@ function orderStatusTemplate(orderId, newStatus) {
   `;
 }
 
-function adminOrderConfirmationTemplate(order) {
+function adminOrderConfirmationTemplate(order, { isRecovery = false } = {}) {
+  const fin = getOrderFinancials(order);
+  const customerEmail = order.address?.email || order.guestEmail || "N/A";
+  const customerName = [order.address?.firstName, order.address?.lastName]
+    .filter(Boolean)
+    .join(" ") || "N/A";
+
   const itemsList = (order.items || [])
     .map(
       (it) => `
       <tr>
         <td style="padding: 12px 8px; border-bottom: 1px solid #e5e7eb;">
-          <div style="font-weight: 500; color: #111827;">${
-            it.name || it.title
-          }</div>
+          <div style="font-weight: 500; color: #111827;">${escapeHtml(
+            it.name || it.title || "",
+          )}</div>
           ${formatOrderItemDetailsHtml(it)}
           ${
             it.sku
-              ? `<div style="font-size: 12px; color: #9ca3af; margin-top: 2px;">SKU: ${it.sku}</div>`
+              ? `<div style="font-size: 12px; color: #9ca3af; margin-top: 2px;">SKU: ${escapeHtml(it.sku)}</div>`
               : ""
           }
         </td>
@@ -648,14 +809,15 @@ function adminOrderConfirmationTemplate(order) {
           it.quantity || 1
         }</td>
         <td style="padding: 12px 8px; text-align:right; border-bottom: 1px solid #e5e7eb; font-weight: 500; color: #111827;">
-          ₦${it.price ? Number(it.price).toLocaleString() : "0"}
+          ₦${getOrderItemDisplayAmount(it).toLocaleString()}
         </td>
       </tr>`,
     )
     .join("");
 
-  const orderDate = order.createdAt
-    ? new Date(order.createdAt).toLocaleString("en-US", {
+  const orderTimestamp = order.date || order.createdAt;
+  const orderDate = orderTimestamp
+    ? new Date(orderTimestamp).toLocaleString("en-US", {
         year: "numeric",
         month: "long",
         day: "numeric",
@@ -704,7 +866,13 @@ function adminOrderConfirmationTemplate(order) {
                   <tr>
                     <td style="background: #fef3c7; border-left: 4px solid #f59e0b; padding: 16px 20px; border-radius: 8px;">
                       <p style="margin: 0; color: #92400e; font-size: 14px; font-weight: 600;">
-                        ⚡ ACTION REQUIRED: New order needs processing
+                        ${
+                          isRecovery
+                            ? "🚨 RECOVERY ORDER: Paystack confirmed payment but metadata was missing — manual follow-up required"
+                            : fin.isPickup
+                              ? `🛍️ EXHIBITION PICKUP ORDER${fin.pickupCode ? ` (${escapeHtml(fin.pickupCode)})` : ""}${fin.balanceDue > 0 ? ` — ₦${fin.balanceDue.toLocaleString()} balance due at pickup` : " — Paid in full"}`
+                              : "⚡ ACTION REQUIRED: New order needs processing"
+                        }
                       </p>
                     </td>
                   </tr>
@@ -722,10 +890,13 @@ function adminOrderConfirmationTemplate(order) {
                       <div style="color: #111827; font-size: 14px; font-weight: 600;">${orderDate}</div>
                     </td>
                     <td style="width: 50%; padding-bottom: 12px; text-align: right;">
-                      <div style="color: #6b7280; font-size: 12px; text-transform: uppercase; letter-spacing: 0.5px; margin-bottom: 4px;">Total Amount</div>
-                      <div style="color: #111827; font-size: 18px; font-weight: 700;">₦${Number(
-                        order.amount,
-                      ).toLocaleString()}</div>
+                      <div style="color: #6b7280; font-size: 12px; text-transform: uppercase; letter-spacing: 0.5px; margin-bottom: 4px;">Order Total</div>
+                      <div style="color: #111827; font-size: 18px; font-weight: 700;">₦${fin.totalAmount.toLocaleString()}</div>
+                      ${
+                        fin.isPartPayment
+                          ? `<div style="color: #065f46; font-size: 12px; font-weight: 600;">Paid: ₦${fin.amountPaid.toLocaleString()}</div><div style="color: #b45309; font-size: 12px; font-weight: 700;">Balance Due: ₦${fin.balanceDue.toLocaleString()}</div>`
+                          : ""
+                      }
                     </td>
                   </tr>
                   <tr>
@@ -754,27 +925,27 @@ function adminOrderConfirmationTemplate(order) {
                   <tr>
                     <td style="padding-bottom: 10px;">
                       <strong style="color: #111827; font-size: 14px;">Name:</strong>
-                      <span style="color: #374151; font-size: 14px; margin-left: 8px;">${
-                        order.address.firstName || "N/A"
-                      }</span>
+                      <span style="color: #374151; font-size: 14px; margin-left: 8px;">${escapeHtml(
+                        customerName,
+                      )}</span>
                     </td>
                   </tr>
                   <tr>
                     <td style="padding-bottom: 10px;">
                       <strong style="color: #111827; font-size: 14px;">Email:</strong>
-                      <a href="mailto:${
-                        order.customerEmail || order.user?.email
-                      }" style="color: #3b82f6; text-decoration: none; margin-left: 8px; font-size: 14px;">${
-                        order.address.email || order.user?.email || "N/A"
-                      }</a>
+                      <a href="mailto:${escapeHtml(
+                        customerEmail,
+                      )}" style="color: #3b82f6; text-decoration: none; margin-left: 8px; font-size: 14px;">${escapeHtml(
+                        customerEmail,
+                      )}</a>
                     </td>
                   </tr>
                   <tr>
                     <td>
                       <strong style="color: #111827; font-size: 14px;">Phone:</strong>
-                      <span style="color: #374151; font-size: 14px; margin-left: 8px;">${
-                        order.address.phone || "N/A"
-                      }</span>
+                      <span style="color: #374151; font-size: 14px; margin-left: 8px;">${escapeHtml(
+                        order.address?.phone || "N/A",
+                      )}</span>
                     </td>
                   </tr>
                 </table>
@@ -1057,31 +1228,108 @@ function promoEmailTemplate({ code, discountValue, expiresAt }) {
   `;
 }
 
+function balancePaymentReceiptTemplate(order, paymentEntry = {}) {
+  const fin = getOrderFinancials(order);
+  const methodLabel = String(paymentEntry.method || "in-person")
+    .replace(/_/g, " ")
+    .toUpperCase();
+  const paidNow = Number(paymentEntry.amount) || 0;
+
+  return `
+  <!DOCTYPE html>
+  <html lang="en">
+  <head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Balance Payment Receipt</title>
+  </head>
+  <body style="margin: 0; padding: 0; font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Arial, sans-serif; background-color: #f9fafb; line-height: 1.6;">
+    <table role="presentation" cellspacing="0" cellpadding="0" border="0" width="100%" style="background-color: #f9fafb; padding: 40px 20px;">
+      <tr>
+        <td align="center">
+          <table role="presentation" cellspacing="0" cellpadding="0" border="0" width="100%" style="max-width: 600px; background: #ffffff; border-radius: 12px; overflow: hidden; box-shadow: 0 4px 6px rgba(0,0,0,0.07);">
+            <tr>
+              <td style="background: linear-gradient(135deg, #065f46 0%, #047857 100%); padding: 36px 30px; text-align: center;">
+                <h1 style="margin: 0; color: #ffffff; font-size: 26px; font-weight: 700;">Balance Payment Received</h1>
+                <p style="margin: 10px 0 0; color: #d1fae5; font-size: 15px;">Order #${escapeHtml(String(order._id))}${fin.pickupCode ? ` · Code ${escapeHtml(fin.pickupCode)}` : ""}</p>
+              </td>
+            </tr>
+            <tr>
+              <td style="padding: 30px;">
+                <p style="margin: 0 0 20px; color: #374151; font-size: 15px;">
+                  Thank you, ${escapeHtml(order.address?.firstName || "Valued Customer")}! We have recorded your balance payment of <strong>₦${paidNow.toLocaleString()}</strong> via <strong>${escapeHtml(methodLabel)}</strong>.
+                </p>
+                <table role="presentation" cellspacing="0" cellpadding="0" border="0" width="100%" style="background: #f9fafb; border: 1px solid #e5e7eb; border-radius: 8px; padding: 16px;">
+                  <tr>
+                    <td style="padding: 6px 0; color: #6b7280; font-size: 14px;">Order Total</td>
+                    <td style="padding: 6px 0; text-align: right; color: #111827; font-weight: 600;">₦${fin.totalAmount.toLocaleString()}</td>
+                  </tr>
+                  <tr>
+                    <td style="padding: 6px 0; color: #6b7280; font-size: 14px;">Balance Just Paid (${escapeHtml(methodLabel)})</td>
+                    <td style="padding: 6px 0; text-align: right; color: #065f46; font-weight: 700;">₦${paidNow.toLocaleString()}</td>
+                  </tr>
+                  <tr>
+                    <td style="padding: 6px 0; color: #6b7280; font-size: 14px;">Total Paid to Date</td>
+                    <td style="padding: 6px 0; text-align: right; color: #111827; font-weight: 700;">₦${fin.amountPaid.toLocaleString()}</td>
+                  </tr>
+                  <tr>
+                    <td style="padding: 10px 0 0; border-top: 1px solid #e5e7eb; color: #111827; font-weight: 700;">Remaining Balance</td>
+                    <td style="padding: 10px 0 0; border-top: 1px solid #e5e7eb; text-align: right; color: ${fin.balanceDue === 0 ? "#065f46" : "#b45309"}; font-weight: 700; font-size: 18px;">
+                      ${fin.balanceDue === 0 ? "₦0 (Paid in Full)" : `₦${fin.balanceDue.toLocaleString()}`}
+                    </td>
+                  </tr>
+                </table>
+                ${
+                  paymentEntry.note
+                    ? `<p style="margin: 16px 0 0; color: #4b5563; font-size: 13px;"><strong>Note:</strong> ${escapeHtml(paymentEntry.note)}</p>`
+                    : ""
+                }
+              </td>
+            </tr>
+            <tr>
+              <td style="background: #f9fafb; padding: 24px 30px; text-align: center; border-top: 1px solid #e5e7eb;">
+                <p style="margin: 0 0 6px; color: #111827; font-size: 15px; font-weight: 600;">Aesthesia Haven</p>
+                <p style="margin: 0; color: #9ca3af; font-size: 12px;">© ${new Date().getFullYear()} Aesthesia Haven. All rights reserved.</p>
+              </td>
+            </tr>
+          </table>
+        </td>
+      </tr>
+    </table>
+  </body>
+  </html>`;
+}
+
 // Helper function to format address
 function formatAddress(address) {
   if (!address)
     return '<p style="margin: 0; color: #6b7280;">No address provided</p>';
 
   if (typeof address === "string") {
-    return `<p style="margin: 0; white-space: pre-wrap;">${address}</p>`;
+    return `<p style="margin: 0; white-space: pre-wrap;">${escapeHtml(address)}</p>`;
   }
 
   // If address is an object
   const parts = [];
-  if (address.name) parts.push(`<strong>${address.name}</strong>`);
+  const fullName =
+    address.name ||
+    [address.firstName, address.lastName].filter(Boolean).join(" ").trim();
+  if (fullName) parts.push(`<strong>${escapeHtml(fullName)}</strong>`);
   if (address.street || address.address1)
-    parts.push(address.street || address.address1);
-  if (address.address2) parts.push(address.address2);
+    parts.push(escapeHtml(address.street || address.address1));
+  if (address.address2) parts.push(escapeHtml(address.address2));
 
   const cityStateParts = [];
-  if (address.city) cityStateParts.push(address.city);
-  if (address.state) cityStateParts.push(address.state);
+  if (address.city) cityStateParts.push(escapeHtml(address.city));
+  if (address.state) cityStateParts.push(escapeHtml(address.state));
   if (cityStateParts.length > 0) parts.push(cityStateParts.join(", "));
 
+  if (address.deliveryLocation)
+    parts.push(escapeHtml(address.deliveryLocation));
   if (address.postalCode || address.zipCode)
-    parts.push(address.postalCode || address.zipCode);
-  if (address.country) parts.push(address.country);
-  if (address.phone) parts.push(`📞 ${address.phone}`);
+    parts.push(escapeHtml(address.postalCode || address.zipCode));
+  if (address.country) parts.push(escapeHtml(address.country));
+  if (address.phone) parts.push(`📞 ${escapeHtml(address.phone)}`);
 
   return parts.length > 0
     ? parts

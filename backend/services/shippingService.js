@@ -1,27 +1,125 @@
 import axios from "axios";
 import {
+  getOrderItemSetPiece,
   parseMeasurementsSafe,
   resolveProductOptionPricing,
   SET_PIECE_KEY,
 } from "../utils/setPieceHelpers.js";
 
-// International shipping rates (per kg)
-const INTERNATIONAL_RATES = {
-  US: { base: 15000, perKg: 8000 }, // $15 base + $8 per kg
-  UK: { base: 12000, perKg: 7000 }, // $12 base + $7 per kg
-  CA: { base: 14000, perKg: 7500 }, // $14 base + $7.5 per kg
-  AU: { base: 16000, perKg: 9000 }, // $16 base + $9 per kg
-  DE: { base: 11000, perKg: 6500 }, // $11 base + $6.5 per kg
-  FR: { base: 11000, perKg: 6500 }, // $11 base + $6.5 per kg
-  IT: { base: 11000, perKg: 6500 }, // $11 base + $6.5 per kg
-  ES: { base: 11000, perKg: 6500 }, // $11 base + $6.5 per kg
-  NL: { base: 11000, perKg: 6500 }, // $11 base + $6.5 per kg
-  BE: { base: 11000, perKg: 6500 }, // $11 base + $6.5 per kg
-  DEFAULT: { base: 13000, perKg: 8000 }, // Default rate
+// International shipping rates by weight tiers (in NGN) — synced with storefront
+export const INTERNATIONAL_RATES = {
+  UK: [
+    { min: 0, max: 0.9, price: 65000 },
+    { min: 1, max: 1.4, price: 68000 },
+    { min: 1.5, max: 1.9, price: 70000 },
+    { min: 2.0, max: 2.4, price: 73000 },
+    { min: 2.5, max: 2.9, price: 88000 },
+    { min: 3.0, max: 3.4, price: 108000 },
+    { min: 3.5, max: 3.9, price: 125000 },
+    { min: 4.0, max: 4.4, price: 145000 },
+    { min: 4.5, max: 4.9, price: 160000 },
+    { min: 5.0, max: Infinity, price: 180000 },
+  ],
+  US: [
+    { min: 0, max: 0.9, price: 79000 },
+    { min: 1, max: 1.4, price: 81000 },
+    { min: 1.5, max: 1.9, price: 83000 },
+    { min: 2.0, max: 2.4, price: 85000 },
+    { min: 2.5, max: 2.9, price: 110000 },
+    { min: 3.0, max: 3.4, price: 135000 },
+    { min: 3.5, max: 3.9, price: 160000 },
+    { min: 4.0, max: 4.4, price: 185000 },
+    { min: 4.5, max: 4.9, price: 213000 },
+    { min: 5.0, max: Infinity, price: 238000 },
+  ],
+  CA: [
+    { min: 0, max: 0.9, price: 79000 },
+    { min: 1, max: 1.4, price: 81000 },
+    { min: 1.5, max: 1.9, price: 83000 },
+    { min: 2.0, max: 2.4, price: 85000 },
+    { min: 2.5, max: 2.9, price: 110000 },
+    { min: 3.0, max: 3.4, price: 135000 },
+    { min: 3.5, max: 3.9, price: 160000 },
+    { min: 4.0, max: 4.4, price: 185000 },
+    { min: 4.5, max: 4.9, price: 213000 },
+    { min: 5.0, max: Infinity, price: 238000 },
+  ],
+  UAE: [
+    { min: 0, max: 0.9, price: 100000 },
+    { min: 1, max: 1.4, price: 104000 },
+    { min: 1.5, max: 1.9, price: 106500 },
+    { min: 2.0, max: 2.4, price: 108000 },
+    { min: 2.5, max: 2.9, price: 134000 },
+    { min: 3.0, max: 3.4, price: 163000 },
+    { min: 3.5, max: 3.9, price: 192000 },
+    { min: 4.0, max: 4.4, price: 221000 },
+    { min: 4.5, max: 4.9, price: 252000 },
+    { min: 5.0, max: Infinity, price: 279500 },
+  ],
+  QA: [
+    { min: 0, max: 0.9, price: 100000 },
+    { min: 1, max: 1.4, price: 104000 },
+    { min: 1.5, max: 1.9, price: 106500 },
+    { min: 2.0, max: 2.4, price: 108000 },
+    { min: 2.5, max: 2.9, price: 134000 },
+    { min: 3.0, max: 3.4, price: 163000 },
+    { min: 3.5, max: 3.9, price: 192000 },
+    { min: 4.0, max: 4.4, price: 221000 },
+    { min: 4.5, max: 4.9, price: 252000 },
+    { min: 5.0, max: Infinity, price: 279500 },
+  ],
+  FR: [
+    { min: 0, max: 0.9, price: 90000 },
+    { min: 1, max: 1.4, price: 93000 },
+    { min: 1.5, max: 1.9, price: 95000 },
+    { min: 2.0, max: 2.4, price: 96000 },
+    { min: 2.5, max: 2.9, price: 122000 },
+    { min: 3.0, max: 3.4, price: 148000 },
+    { min: 3.5, max: 3.9, price: 173000 },
+    { min: 4.0, max: 4.4, price: 198000 },
+    { min: 4.5, max: 4.9, price: 223000 },
+    { min: 5.0, max: Infinity, price: 250000 },
+  ],
+  IT: [
+    { min: 0, max: 0.9, price: 90000 },
+    { min: 1, max: 1.4, price: 93000 },
+    { min: 1.5, max: 1.9, price: 95000 },
+    { min: 2.0, max: 2.4, price: 96000 },
+    { min: 2.5, max: 2.9, price: 122000 },
+    { min: 3.0, max: 3.4, price: 148000 },
+    { min: 3.5, max: 3.9, price: 173000 },
+    { min: 4.0, max: 4.4, price: 198000 },
+    { min: 4.5, max: 4.9, price: 223000 },
+    { min: 5.0, max: Infinity, price: 250000 },
+  ],
+  GH: [
+    { min: 0, max: 0.9, price: 70000 },
+    { min: 1, max: 1.4, price: 72000 },
+    { min: 1.5, max: 1.9, price: 73500 },
+    { min: 2.0, max: 2.4, price: 75000 },
+    { min: 2.5, max: 2.9, price: 95000 },
+    { min: 3.0, max: 3.4, price: 115000 },
+    { min: 3.5, max: 3.9, price: 131000 },
+    { min: 4.0, max: 4.4, price: 149500 },
+    { min: 4.5, max: 4.9, price: 168000 },
+    { min: 5.0, max: Infinity, price: 185000 },
+  ],
+  ZA: [
+    { min: 0, max: 0.9, price: 77000 },
+    { min: 1, max: 1.4, price: 79500 },
+    { min: 1.5, max: 1.9, price: 81500 },
+    { min: 2.0, max: 2.4, price: 83000 },
+    { min: 2.5, max: 2.9, price: 109000 },
+    { min: 3.0, max: 3.4, price: 132500 },
+    { min: 3.5, max: 3.9, price: 156500 },
+    { min: 4.0, max: 4.4, price: 180000 },
+    { min: 4.5, max: 4.9, price: 204000 },
+    { min: 5.0, max: Infinity, price: 227000 },
+  ],
 };
 
 // Country code mapping
-const COUNTRY_CODES = {
+export const COUNTRY_CODES = {
   "United States": "US",
   "United Kingdom": "UK",
   Canada: "CA",
@@ -32,13 +130,154 @@ const COUNTRY_CODES = {
   Spain: "ES",
   Netherlands: "NL",
   Belgium: "BE",
+  "United Arab Emirates": "UAE",
+  UAE: "UAE",
+  Qatar: "QA",
+  Ghana: "GH",
+  "South Africa": "ZA",
+};
+
+// Local Nigerian delivery zones (in NGN) — synced with ShopContext.jsx
+export const LOCAL_DELIVERY_ZONES = [
+  {
+    location: "Oyo",
+    state: "Oyo",
+    price: 15000,
+    areas: ["Ibadan"],
+  },
+  {
+    location: "Northern States",
+    state: "North",
+    price: 20000,
+    areas: ["Others(Enter state manually)"],
+  },
+  {
+    location: "Eastern States",
+    state: "East",
+    price: 22000,
+    areas: ["Others(Enter state manually)"],
+  },
+  {
+    location: "Lagos Island 1",
+    state: "Lagos",
+    price: 5000,
+    areas: [
+      "Oniru",
+      "Oriental",
+      "Freedom Way",
+      "Lekki Phase 1",
+      "Banana Island",
+      "VI",
+      "Ikoyi",
+      "Obalende",
+      "Lagos Island",
+    ],
+  },
+  {
+    location: "Lagos Island 2",
+    state: "Lagos",
+    price: 7000,
+    areas: [
+      "Chevron",
+      "Agungi",
+      "Jakande",
+      "Ikate",
+      "Elegushi",
+      "Osapa London",
+      "Ogombo",
+      "Abraham Adesanya",
+      "LBS",
+      "Sangotedo",
+      "Ajah",
+      "VGC",
+    ],
+  },
+  {
+    location: "Lagos Mainland 1",
+    state: "Lagos",
+    price: 4000,
+    areas: [
+      "Gbagada",
+      "Palmgroove",
+      "Onipan",
+      "Anthony",
+      "Maryland",
+      "Ikeja",
+      "Oshodi",
+      "Ojota",
+      "Alapere",
+      "Ketu",
+      "Bariga",
+      "Magodo",
+      "Ogudu",
+    ],
+  },
+  {
+    location: "Lagos Mainland 2",
+    state: "Lagos",
+    price: 5000,
+    areas: [
+      "Yaba",
+      "Surulere",
+      "Costain",
+      "Mushin",
+      "Ilupeju",
+      "Omole Phase 1",
+      "Omole Phase 2",
+      "Ebute meta",
+      "Shomolu",
+      "Isolo",
+      "Ajao Estate",
+    ],
+  },
+  {
+    location: "Lagos Island 3",
+    state: "Lagos",
+    price: 8000,
+    areas: ["Epe", "Lakowe", "Awoyaya & closest axis"],
+  },
+  {
+    location: "Lagos Mainland 3",
+    state: "Lagos",
+    price: 5000,
+    areas: [
+      "Berger",
+      "Iju",
+      "Ishaga",
+      "Ikorodu",
+      "Ojo",
+      "Ayobo",
+      "Alaba",
+      "Agbado",
+      "satellite",
+      "trade fair",
+      "UBA",
+      "Ogba",
+      "Festac",
+      "Ejigbo",
+      "Igando",
+      "Ikotun",
+      "Ipaja",
+      "Agbulegba",
+      "Iju Ishaga & surrounding",
+      "Egbeda",
+    ],
+  },
+];
+
+const normalizeText = (value = "") => String(value || "").trim().toLowerCase();
+
+const normalizeWeightToGrams = (rawWeight) => {
+  const numeric = Number(rawWeight) || 0;
+  if (numeric <= 0) return 0;
+  return numeric < 10 ? numeric * 1000 : numeric;
 };
 
 export function calculateCartWeight(cartItems, products) {
   let totalWeight = 0; // in grams
 
   for (const itemId in cartItems) {
-    const product = products.find((p) => p._id === itemId);
+    const product = products.find((p) => String(p._id) === String(itemId));
     if (!product) continue;
 
     for (const size in cartItems[itemId]) {
@@ -53,7 +292,7 @@ export function calculateCartWeight(cartItems, products) {
               setPiece,
             ).weight;
             if (resolvedWeight > 0) {
-              totalWeight += resolvedWeight * quantity;
+              totalWeight += normalizeWeightToGrams(resolvedWeight) * quantity;
             }
           }
         }
@@ -64,44 +303,145 @@ export function calculateCartWeight(cartItems, products) {
   return totalWeight; // Returns weight in grams
 }
 
+export function calculateOrderWeightFromItems(items = [], productsById = new Map()) {
+  let totalWeight = 0;
+
+  for (const item of items) {
+    const productId = String(item?._id || item?.productId || "");
+    const product = productsById.get(productId);
+    const quantity = Number(item?.quantity) || 0;
+    if (!product || quantity <= 0) continue;
+
+    const setPiece = getOrderItemSetPiece(item);
+    const resolvedWeight = resolveProductOptionPricing(product, setPiece).weight;
+    totalWeight += normalizeWeightToGrams(resolvedWeight) * quantity;
+  }
+
+  return totalWeight;
+}
+
 export function calculateInternationalShipping(country, weightInGrams) {
   const countryCode = COUNTRY_CODES[country] || "DEFAULT";
-  const rates =
-    INTERNATIONAL_RATES[countryCode] || INTERNATIONAL_RATES["DEFAULT"];
+  const weightTiers = INTERNATIONAL_RATES[countryCode];
 
-  const weightInKg = weightInGrams / 1000;
-  const shippingCost = rates.base + rates.perKg * weightInKg;
+  const weightInKg = (Number(weightInGrams) || 0) / 1000;
+  const weightRounded = Math.ceil(weightInKg * 10) / 10;
 
-  return Math.ceil(shippingCost); // Round up to nearest naira
+  if (!weightTiers) {
+    return Math.ceil(13000 + 8000 * weightRounded);
+  }
+
+  for (const tier of weightTiers) {
+    if (weightRounded >= tier.min && weightRounded <= tier.max) {
+      return tier.price;
+    }
+  }
+
+  return weightTiers[weightTiers.length - 1].price;
+}
+
+export function calculateLocalShipping({ state = "", deliveryLocation = "" } = {}) {
+  const normalizedLocation = normalizeText(deliveryLocation);
+  const normalizedState = normalizeText(state);
+
+  // Check manual-entry regions first so free-text input can never collide with Lagos area names
+  if (normalizedState === "north" || normalizedState === "northern states") {
+    return 20000;
+  }
+  if (normalizedState === "east" || normalizedState === "eastern states") {
+    return 22000;
+  }
+
+  if (normalizedLocation) {
+    const matchByArea = LOCAL_DELIVERY_ZONES.find((zone) =>
+      zone.areas.some((area) => normalizeText(area) === normalizedLocation),
+    );
+    if (matchByArea) return matchByArea.price;
+
+    const matchByGroup = LOCAL_DELIVERY_ZONES.find(
+      (zone) => normalizeText(zone.location) === normalizedLocation,
+    );
+    if (matchByGroup) return matchByGroup.price;
+  }
+
+  if (normalizedState === "oyo") {
+    return 15000;
+  }
+
+  return null;
+}
+
+export function isInternationalOrder(country) {
+  return Boolean(
+    country &&
+      country !== "Nigeria" &&
+      !["Lagos Mainland", "Lagos Island", "Abuja", "Other"].includes(country),
+  );
+}
+
+export function calculateOrderShipping({
+  address = {},
+  items = [],
+  productsById = new Map(),
+  fulfillmentMethod = "delivery",
+  isDeliveryFree = false,
+} = {}) {
+  if (fulfillmentMethod === "pickup") {
+    return { valid: true, shippingFee: 0, isInternational: false };
+  }
+
+  const country = String(address?.country || "").trim();
+  if (!country) {
+    return {
+      valid: false,
+      shippingFee: 0,
+      isInternational: false,
+      message: "Delivery country is required",
+    };
+  }
+
+  if (isInternationalOrder(country)) {
+    const weightInGrams = calculateOrderWeightFromItems(items, productsById);
+    const shippingFee = calculateInternationalShipping(country, weightInGrams);
+    return { valid: true, shippingFee, isInternational: true };
+  }
+
+  if (isDeliveryFree) {
+    return { valid: true, shippingFee: 0, isInternational: false };
+  }
+
+  const localFee = calculateLocalShipping({
+    state: address?.state,
+    deliveryLocation: address?.deliveryLocation,
+  });
+
+  if (localFee === null) {
+    return {
+      valid: false,
+      shippingFee: 0,
+      isInternational: false,
+      message: "Please select a valid Nigerian delivery area",
+    };
+  }
+
+  return { valid: true, shippingFee: localFee, isInternational: false };
 }
 
 export async function getShippingRatesFromAPI(country, weightInGrams) {
   try {
-    // Example using a shipping API (you can replace with your preferred service)
-    // This is a placeholder - replace with actual API integration
-
     const response = await axios.post(
       "https://api.shipping-service.com/rates",
       {
-        origin: "NG", // Nigeria
+        origin: "NG",
         destination: country,
         weight: weightInGrams,
         currency: "NGN",
-      }
+      },
     );
 
     return response.data.rates;
   } catch (error) {
     console.log("Shipping API error:", error);
-    // Fallback to flat rates
     return calculateInternationalShipping(country, weightInGrams);
   }
-}
-
-export function isInternationalOrder(country) {
-  return (
-    country &&
-    country !== "Nigeria" &&
-    !["Lagos Mainland", "Lagos Island", "Abuja", "Other"].includes(country)
-  );
 }
