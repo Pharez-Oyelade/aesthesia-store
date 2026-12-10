@@ -344,6 +344,14 @@ export function calculateLocalShipping({ state = "", deliveryLocation = "" } = {
   const normalizedLocation = normalizeText(deliveryLocation);
   const normalizedState = normalizeText(state);
 
+  // Check manual-entry regions first so free-text input can never collide with Lagos area names
+  if (normalizedState === "north" || normalizedState === "northern states") {
+    return 20000;
+  }
+  if (normalizedState === "east" || normalizedState === "eastern states") {
+    return 22000;
+  }
+
   if (normalizedLocation) {
     const matchByArea = LOCAL_DELIVERY_ZONES.find((zone) =>
       zone.areas.some((area) => normalizeText(area) === normalizedLocation),
@@ -356,12 +364,6 @@ export function calculateLocalShipping({ state = "", deliveryLocation = "" } = {
     if (matchByGroup) return matchByGroup.price;
   }
 
-  if (normalizedState === "north" || normalizedState === "northern states") {
-    return 20000;
-  }
-  if (normalizedState === "east" || normalizedState === "eastern states") {
-    return 22000;
-  }
   if (normalizedState === "oyo") {
     return 15000;
   }

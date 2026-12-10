@@ -1,9 +1,12 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import crypto from "node:crypto";
+import axios from "axios";
 import productModel from "../models/productModel.js";
 import orderModel from "../models/orderModel.js";
 import userModel from "../models/userModel.js";
+import subscriberModel from "../models/subscriberModel.js";
+import campaignModel from "../models/campaignModel.js";
 import { calculateAuthoritativeOrder } from "../services/orderPricingService.js";
 import {
   calculateInternationalShipping,
@@ -12,6 +15,7 @@ import {
 } from "../services/shippingService.js";
 import {
   confirmOrderPayment,
+  initializePaystackOrder,
   paystackWebhook,
   placeOrder,
   recordBalancePayment,
@@ -108,6 +112,15 @@ test("shippingService unifies Lagos Mainland 3 (5000), international tiers, and 
   assert.equal(
     calculateLocalShipping({ state: "Lagos", deliveryLocation: "Lekki Phase 1" }),
     5000,
+  );
+  // North / East manual-entry regions take priority even if free-text matches a Lagos area
+  assert.equal(
+    calculateLocalShipping({ state: "North", deliveryLocation: "Ikeja" }),
+    20000,
+  );
+  assert.equal(
+    calculateLocalShipping({ state: "East", deliveryLocation: "Yaba" }),
+    22000,
   );
   assert.equal(calculateInternationalShipping("United States", 1200), 81000);
   assert.equal(calculateInternationalShipping("United Kingdom", 850), 65000);
@@ -426,7 +439,16 @@ test("recordBalancePayment settles exhibition balance, rejects overpayment, and 
   assert.equal(overRes.statusCode, 400);
   assert.equal(overRes.jsonPayload.success, false);
 
-  // recordBalancePayment settles remaining 50,000 and marks Picked Up
+  // recordBalancePayment settles remaining 50,000 atomically and rejects concurrent duplicate
+  let balanceUpdates = 0;
+  t.mock.method(orderModel, "findOneAndUpdate", async (_filter, update) => {
+    balanceUpdates += 1;
+    if (balanceUpdates > 1) return null; // Simulate concurrent race already settled
+    Object.assign(orderDoc, update.$set);
+    orderDoc.payments.push(update.$push.payments);
+    return orderDoc;
+  });
+
   const settleRes = createMockRes();
   await recordBalancePayment(
     {
@@ -448,6 +470,148 @@ test("recordBalancePayment settles exhibition balance, rejects overpayment, and 
   assert.equal(orderDoc.status, "Picked Up");
   assert.equal(orderDoc.payments.length, 2);
   assert.equal(orderDoc.payments[1].method, "pos");
+  assert.match(orderDoc.payments[1].reference, /^[A-Za-z0-9.\-=]+$/);
+
+  // Concurrent duplicate request (saw stale balanceDue: 50000) receives 409 Conflict
+  orderDoc.balanceDue = 50000;
+  orderDoc.amountPaid = 50000;
+  const raceRes = createMockRes();
+  await recordBalancePayment(
+    {
+      body: {
+        orderId: orderDoc._id,
+        amount: 50000,
+        method: "pos",
+      },
+    },
+    raceRes,
+  );
+  assert.equal(raceRes.statusCode, 409);
+  assert.equal(raceRes.jsonPayload.success, false);
+});
+
+test("legacy orders hydrate with accurate paymentStatus, totalAmount, amountPaid, and balanceDue", () => {
+  const legacyPaid = orderModel
+    .hydrate({
+      _id: "65f1a2b3c4d5e6f7a8b9c901",
+      items: [],
+      amount: 85000,
+      address: { firstName: "Legacy" },
+      status: "Delivered",
+      paymentMethod: "paystack",
+      payment: true,
+      date: Date.now(),
+      isGuest: false,
+    })
+    .toJSON();
+
+  assert.equal(legacyPaid.paymentStatus, "paid");
+  assert.equal(legacyPaid.totalAmount, 85000);
+  assert.equal(legacyPaid.amountPaid, 85000);
+  assert.equal(legacyPaid.balanceDue, 0);
+
+  const legacyUnpaid = orderModel
+    .hydrate({
+      _id: "65f1a2b3c4d5e6f7a8b9c902",
+      items: [],
+      amount: 45000,
+      address: { firstName: "LegacyCOD" },
+      status: "Order Placed",
+      paymentMethod: "cod",
+      payment: false,
+      date: Date.now(),
+      isGuest: true,
+    })
+    .toJSON();
+
+  assert.equal(legacyUnpaid.paymentStatus, "unpaid");
+  assert.equal(legacyUnpaid.totalAmount, 45000);
+  assert.equal(legacyUnpaid.amountPaid, 0);
+  assert.equal(legacyUnpaid.balanceDue, 45000);
+});
+
+test("initializePaystackOrder generates Paystack-safe references without underscores", async (t) => {
+  const prevFlag = process.env.PART_PAYMENT_ENABLED;
+  process.env.PART_PAYMENT_ENABLED = "true";
+  t.after(() => {
+    if (prevFlag === undefined) delete process.env.PART_PAYMENT_ENABLED;
+    else process.env.PART_PAYMENT_ENABLED = prevFlag;
+  });
+
+  t.mock.method(productModel, "find", () => ({
+    lean: async () => [eligibleProduct],
+  }));
+  t.mock.method(orderModel.prototype, "save", async function () {
+    return this;
+  });
+
+  let capturedPaystackPayload = null;
+  t.mock.method(axios, "post", async (_url, body) => {
+    capturedPaystackPayload = body;
+    return {
+      data: {
+        status: true,
+        data: {
+          access_code: "acc_test_123",
+          authorization_url: "https://checkout.paystack.com/acc_test_123",
+          reference: body.reference,
+        },
+      },
+    };
+  });
+
+  const res = createMockRes();
+  await initializePaystackOrder(
+    {
+      isGuest: true,
+      body: {
+        items: [{ _id: eligibleProduct._id, quantity: 1 }],
+        address: {
+          firstName: "Amaka",
+          lastName: "Okeke",
+          email: "amaka@example.com",
+          phone: "08012345678",
+        },
+        paymentPlan: "part",
+        fulfillmentMethod: "pickup",
+      },
+    },
+    res,
+  );
+
+  assert.equal(res.jsonPayload.success, true);
+  assert.ok(capturedPaystackPayload?.reference);
+  // Paystack strictly allows only alphanumeric, '-', '.', and '=' (no underscores!)
+  assert.match(capturedPaystackPayload.reference, /^[A-Za-z0-9.\-=]+$/);
+  assert.doesNotMatch(capturedPaystackPayload.reference, /_/);
+  assert.equal(capturedPaystackPayload.currency, "NGN");
+  assert.equal(capturedPaystackPayload.amount, 40001 * 100); // Math.ceil(80001 * 0.5) * 100
+});
+
+test("calculateAuthoritativeOrder rejects explicitly submitted invalid or expired discount codes", async (t) => {
+  t.mock.method(productModel, "find", () => ({
+    lean: async () => [eligibleProduct],
+  }));
+  t.mock.method(subscriberModel, "findOne", () => ({
+    populate: async () => null,
+  }));
+  t.mock.method(campaignModel, "findOne", async () => null);
+
+  const res = await calculateAuthoritativeOrder({
+    items: [{ _id: eligibleProduct._id, quantity: 1 }],
+    address: {
+      country: "Nigeria",
+      state: "Lagos",
+      deliveryLocation: "Berger",
+    },
+    discountCode: "EXPIRED2026",
+    paymentPlan: "full",
+    fulfillmentMethod: "delivery",
+  });
+
+  assert.equal(res.success, false);
+  assert.equal(res.statusCode, 400);
+  assert.match(res.message, /invalid|expired/i);
 });
 
 test("paystackWebhook verifies HMAC signature and handles missing metadata recovery without fall-through", async (t) => {

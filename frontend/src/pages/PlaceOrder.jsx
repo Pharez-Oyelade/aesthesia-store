@@ -79,10 +79,10 @@ const PlaceOrder = () => {
 
   // Check authentication on component mount - show modal but don't block
   useEffect(() => {
-    if (!token && !isGuestMode) {
+    if (!token && !isGuestMode && !pickupConfirmation) {
       setShowAuthModal(true);
     }
-  }, [token, isGuestMode]);
+  }, [token, isGuestMode, pickupConfirmation]);
 
   // Dynamically load Paystack Inline v2 only on this page
   useEffect(() => {
@@ -91,6 +91,9 @@ const PlaceOrder = () => {
     script.id = "paystack-v2-script";
     script.src = "https://js.paystack.co/v2/inline.js";
     script.async = true;
+    script.onerror = () => {
+      script.remove();
+    };
     document.body.appendChild(script);
   }, []);
 
@@ -486,9 +489,14 @@ const PlaceOrder = () => {
         }
 
         setCartItems({});
+        try {
+          localStorage.removeItem("pendingCart");
+        } catch (e) {
+          console.error("Error clearing pendingCart:", e);
+        }
         setSelectedCountry("");
         setSelectedLocation("");
-        setIsGuestMode(false);
+        setShowAuthModal(false);
 
         if (res.data.isDuplicate) {
           toast.info("Order already processed successfully");
@@ -1137,7 +1145,7 @@ const PlaceOrder = () => {
 
       {/* Exhibition Pickup Confirmation Modal */}
       {pickupConfirmation && (
-        <div className="fixed inset-0 bg-black/70 flex items-center justify-center z-50 px-4">
+        <div className="fixed inset-0 bg-black/70 flex items-center justify-center z-[60] px-4">
           <div className="bg-white rounded-2xl shadow-2xl max-w-md w-full p-6 sm:p-8 text-center">
             <div className="inline-flex items-center justify-center w-12 h-12 rounded-full bg-green-100 text-green-700 text-2xl font-bold mb-3">
               ✓
@@ -1248,7 +1256,7 @@ const PlaceOrder = () => {
       )}
 
       {/* Authentication Required Modal */}
-      {showAuthModal && !token && !isGuestMode && (
+      {showAuthModal && !token && !isGuestMode && !pickupConfirmation && (
         <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50">
           <div className="bg-white rounded-lg shadow-2xl max-w-sm w-full mx-4 p-8 text-center">
             <div className="mb-6">

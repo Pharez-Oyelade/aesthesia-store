@@ -70,18 +70,40 @@ const orderSchema = new mongoose.Schema({
   paymentStatus: {
     type: String,
     enum: ["unpaid", "partially_paid", "paid", "refunded"],
-    default: "unpaid",
+    default: function () {
+      return this.payment ? "paid" : "unpaid";
+    },
     index: true,
   },
   itemsSubtotal: { type: Number, default: 0 },
   plusSizeFee: { type: Number, default: 0 },
   customColorFee: { type: Number, default: 0 },
   shippingFee: { type: Number, default: 0 },
-  totalAmount: { type: Number, default: 0 },
+  totalAmount: {
+    type: Number,
+    default: function () {
+      return Number(this.amount) || 0;
+    },
+  },
   depositPercentage: { type: Number, default: 100 },
-  depositAmount: { type: Number, default: 0 },
-  amountPaid: { type: Number, default: 0 },
-  balanceDue: { type: Number, default: 0 },
+  depositAmount: {
+    type: Number,
+    default: function () {
+      return Number(this.amount) || 0;
+    },
+  },
+  amountPaid: {
+    type: Number,
+    default: function () {
+      return this.payment ? Number(this.amount) || 0 : 0;
+    },
+  },
+  balanceDue: {
+    type: Number,
+    default: function () {
+      return this.payment ? 0 : Number(this.amount) || 0;
+    },
+  },
   payments: {
     type: [paymentEntrySchema],
     default: [],
