@@ -111,10 +111,7 @@ const Product = () => {
       : 0;
   const image = productImages[activeImageIndex]?.url || "";
 
-  const sizeGuideImages = useMemo(
-    () => [{ url: assets.size_chart }],
-    [],
-  );
+  const sizeGuideImages = useMemo(() => [{ url: assets.size_chart }], []);
 
   const openImageModal = useCallback(() => {
     setActiveLightboxMode("image");
@@ -394,7 +391,9 @@ const Product = () => {
       sectionEl.scrollIntoView({ behavior: "smooth", block: "center" });
       const focusTarget =
         missing.focusRef?.current ||
-        sectionEl.querySelector("button:not([disabled]), input:not([disabled])");
+        sectionEl.querySelector(
+          "button:not([disabled]), input:not([disabled])",
+        );
       focusTarget?.focus({ preventScroll: true });
     }
   };
@@ -429,14 +428,7 @@ const Product = () => {
         : {}),
     };
 
-    addToCart(
-      productData._id,
-      size,
-      color,
-      cartMeasurements,
-      quantity,
-      note,
-    );
+    addToCart(productData._id, size, color, cartMeasurements, quantity, note);
     trackAddToCart(productData, quantity, {
       size,
       color,
@@ -731,11 +723,15 @@ const Product = () => {
                 {/* Price */}
                 <div className="mb-4">
                   <div className="text-2xl sm:text-3xl font-semibold text-[#691110] flex items-center flex-wrap gap-2">
-                    {hasPieceOptions && !selectedPiece && cardPricing.showFromPrefix ? (
+                    {hasPieceOptions &&
+                    !selectedPiece &&
+                    cardPricing.showFromPrefix ? (
                       <div className="flex items-center flex-wrap gap-2">
                         <span className="flex items-center">
                           From {currency}
-                          {convertPrice(cardPricing.lowestOptionPrice + totalUnitFees)}
+                          {convertPrice(
+                            cardPricing.lowestOptionPrice + totalUnitFees,
+                          )}
                         </span>
                         {productData.onSale && (
                           <span className="bg-red-500 text-white px-2 py-0.5 rounded text-xs font-bold">
@@ -792,31 +788,37 @@ const Product = () => {
                       )}
                     </p>
                   )}
-                  {paymentConfig?.enabled && productData?.partPaymentEnabled && (
-                    <div className="mt-3 rounded-xl border border-amber-200 bg-amber-50/80 px-3.5 py-2.5 text-xs sm:text-sm text-amber-950">
-                      <p className="font-semibold text-amber-900">
-                        {paymentConfig.pickupLabel || "Exhibition Pickup"} Available (No Delivery Fee)
-                      </p>
-                      <p className="mt-0.5 text-amber-800">
-                        Reserve with a{" "}
-                        <span className="font-semibold">
-                          {paymentConfig.depositPercent || 50}% deposit (
-                          {currency}
-                          {convertPrice(
-                            Math.ceil(
-                              ((hasPieceOptions && !selectedPiece && cardPricing.showFromPrefix
-                                ? cardPricing.lowestOptionPrice + totalUnitFees
-                                : unitTotalPrice) *
-                                (paymentConfig.depositPercent || 50)) /
-                                100,
-                            ),
-                          )}
-                          )
-                        </span>{" "}
-                        and pay the rest at pickup, or pay 100% upfront for pickup.
-                      </p>
-                    </div>
-                  )}
+                  {paymentConfig?.enabled &&
+                    productData?.partPaymentEnabled && (
+                      <div className="mt-3 rounded-xl border border-amber-200 bg-amber-50/80 px-3.5 py-2.5 text-xs sm:text-sm text-amber-950">
+                        <p className="font-semibold text-amber-900">
+                          {paymentConfig.pickupLabel || "Exhibition Pickup"}{" "}
+                          Available
+                        </p>
+                        <p className="mt-0.5 text-amber-800">
+                          Reserve with a{" "}
+                          <span className="font-semibold">
+                            {paymentConfig.depositPercent || 50}% deposit (
+                            {currency}
+                            {convertPrice(
+                              Math.ceil(
+                                ((hasPieceOptions &&
+                                !selectedPiece &&
+                                cardPricing.showFromPrefix
+                                  ? cardPricing.lowestOptionPrice +
+                                    totalUnitFees
+                                  : unitTotalPrice) *
+                                  (paymentConfig.depositPercent || 50)) /
+                                  100,
+                              ),
+                            )}
+                            )
+                          </span>{" "}
+                          and pay the rest at pickup, or pay 100% upfront for
+                          pickup.
+                        </p>
+                      </div>
+                    )}
                 </div>
 
                 {/* Summary Description */}
@@ -842,7 +844,10 @@ const Product = () => {
                 )}
 
                 {/* Purchase Form */}
-                <form onSubmit={handleAddToCart} className="flex flex-col gap-5">
+                <form
+                  onSubmit={handleAddToCart}
+                  className="flex flex-col gap-5"
+                >
                   {/* Set Piece Selection */}
                   {hasPieceOptions && (
                     <div
@@ -985,8 +990,8 @@ const Product = () => {
                           <p className="text-xs sm:text-sm text-blue-800">
                             <strong>Plus Size Notice:</strong> An additional fee
                             of {currency}
-                            {convertPrice(PLUS_SIZE_FEE)} applies to size{" "}
-                            {size}.
+                            {convertPrice(PLUS_SIZE_FEE)} applies to size {size}
+                            .
                           </p>
                         </div>
                       )}
@@ -1252,7 +1257,9 @@ const Product = () => {
                                   disabled={productData.soldOut}
                                   value={measurements[field.name] || ""}
                                   onChange={handleMeasurementChange}
-                                  placeholder={field.placeholder || "Enter value"}
+                                  placeholder={
+                                    field.placeholder || "Enter value"
+                                  }
                                   className="w-full border border-gray-300 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-red-200 focus:border-[#691110] disabled:opacity-50"
                                 />
                               </div>
@@ -1538,7 +1545,9 @@ const Product = () => {
           <RelatedProducts
             section={productData.section}
             sectionId={productData.sectionId}
-            isSingleDrop={Boolean(productData.isSingleDrop || !productData.section)}
+            isSingleDrop={Boolean(
+              productData.isSingleDrop || !productData.section,
+            )}
             currentProductId={productData._id}
           />
         </div>

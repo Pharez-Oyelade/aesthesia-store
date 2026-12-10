@@ -41,18 +41,24 @@ const formatMeasurements = (measurements = {}) =>
 
 const getOrderPaymentSummary = (order) => {
   const totalAmount = Number(order.totalAmount) || Number(order.amount) || 0;
-  const amountPaid =
-    typeof order.amountPaid === "number"
+  const isLegacyPaid = Boolean(
+    order.payment && (!order.paymentStatus || order.paymentStatus === "unpaid"),
+  );
+  const amountPaid = isLegacyPaid
+    ? totalAmount
+    : typeof order.amountPaid === "number"
       ? order.amountPaid
       : order.payment
         ? totalAmount
         : 0;
-  const balanceDue =
-    typeof order.balanceDue === "number"
+  const balanceDue = isLegacyPaid
+    ? 0
+    : typeof order.balanceDue === "number"
       ? order.balanceDue
       : Math.max(totalAmount - amountPaid, 0);
-  const paymentStatus =
-    order.paymentStatus || (order.payment ? "paid" : "unpaid");
+  const paymentStatus = isLegacyPaid
+    ? "paid"
+    : order.paymentStatus || (order.payment ? "paid" : "unpaid");
 
   return { totalAmount, amountPaid, balanceDue, paymentStatus };
 };

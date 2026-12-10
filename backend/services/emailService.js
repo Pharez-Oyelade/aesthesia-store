@@ -249,19 +249,37 @@ function formatOrderItemDetailsHtml(item) {
     );
   }
 
+  const extraFees = [];
+  if (Number(item.plusSizeFee) > 0) {
+    extraFees.push(`Plus Size +₦${Number(item.plusSizeFee).toLocaleString()}/unit`);
+  }
+  if (Number(item.customColorFee) > 0) {
+    extraFees.push(`Custom Color +₦${Number(item.customColorFee).toLocaleString()}/unit`);
+  }
+  if (extraFees.length > 0) {
+    details.push(
+      `<div style="font-size: 12px; color: #6b7280; margin-top: 2px;">Extras: ${extraFees.join(" · ")}</div>`,
+    );
+  }
+
   return details.join("");
 }
 
 function getOrderFinancials(order = {}) {
   const totalAmount = Number(order.totalAmount) || Number(order.amount) || 0;
-  const amountPaid =
-    typeof order.amountPaid === "number"
+  const isLegacyPaid = Boolean(
+    order.payment && (!order.paymentStatus || order.paymentStatus === "unpaid"),
+  );
+  const amountPaid = isLegacyPaid
+    ? totalAmount
+    : typeof order.amountPaid === "number"
       ? order.amountPaid
       : order.payment
         ? totalAmount
         : 0;
-  const balanceDue =
-    typeof order.balanceDue === "number"
+  const balanceDue = isLegacyPaid
+    ? 0
+    : typeof order.balanceDue === "number"
       ? order.balanceDue
       : Math.max(totalAmount - amountPaid, 0);
   const isPartPayment = order.paymentPlan === "part" || balanceDue > 0;
@@ -279,6 +297,16 @@ function getOrderFinancials(order = {}) {
     pickupLabel,
     depositPercentage: order.depositPercentage || 50,
   };
+}
+
+function getOrderItemDisplayAmount(it = {}) {
+  if (Number(it.lineTotal) > 0) return Number(it.lineTotal);
+  const qty = Number(it.quantity) || 1;
+  const unit =
+    (Number(it.price) || 0) +
+    (Number(it.plusSizeFee) || 0) +
+    (Number(it.customColorFee) || 0);
+  return unit * qty;
 }
 
 function orderConfirmationTemplate(order) {
@@ -302,7 +330,7 @@ function orderConfirmationTemplate(order) {
           it.quantity || 1
         }</td>
         <td style="padding: 12px 8px; text-align:right; border-bottom: 1px solid #e5e7eb; font-weight: 500; color: #111827;">
-          ${it.price ? `₦${Number(it.price).toLocaleString()}` : ""}
+          ${getOrderItemDisplayAmount(it) > 0 ? `₦${getOrderItemDisplayAmount(it).toLocaleString()}` : ""}
         </td>
       </tr>`,
     )
@@ -781,7 +809,7 @@ function adminOrderConfirmationTemplate(order, { isRecovery = false } = {}) {
           it.quantity || 1
         }</td>
         <td style="padding: 12px 8px; text-align:right; border-bottom: 1px solid #e5e7eb; font-weight: 500; color: #111827;">
-          ₦${it.price ? Number(it.price).toLocaleString() : "0"}
+          ₦${getOrderItemDisplayAmount(it).toLocaleString()}
         </td>
       </tr>`,
     )

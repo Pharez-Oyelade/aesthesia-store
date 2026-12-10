@@ -33,8 +33,9 @@ const generatePickupSuffix = customAlphabet(
   6,
 );
 
+// Paystack strictly allows only alphanumeric characters, '-', '.', and '=' in transaction references
 const createPaymentReference = (prefix = "AEST") =>
-  `${prefix}_${Date.now()}_${generateRefSuffix()}`;
+  `${prefix}-${Date.now()}-${generateRefSuffix()}`;
 
 const createPickupCode = () => `AEST-${generatePickupSuffix()}`;
 
@@ -251,6 +252,7 @@ export const confirmOrderPayment = async ({
   reference,
   paymentData,
   source = "verify",
+  deferNotifications = false,
 }) => {
   if (!paymentData || paymentData.status !== "success") {
     return {
@@ -386,31 +388,38 @@ export const confirmOrderPayment = async ({
     }
   }
 
-  try {
-    const emailTo = await resolveCustomerEmail(updatedOrder);
-    if (emailTo) {
-      await sendOrderConfirmationEmail({ to: emailTo, order: updatedOrder });
-      await orderModel.findByIdAndUpdate(updatedOrder._id, {
-        $set: { "notificationsSent.confirmationEmailAt": new Date() },
-      });
+  const sendNotifications = async () => {
+    try {
+      const emailTo = await resolveCustomerEmail(updatedOrder);
+      if (emailTo) {
+        await sendOrderConfirmationEmail({ to: emailTo, order: updatedOrder });
+        await orderModel.findByIdAndUpdate(updatedOrder._id, {
+          $set: { "notificationsSent.confirmationEmailAt": new Date() },
+        });
+      }
+    } catch (emailError) {
+      console.error("Order confirmation email error:", emailError.message);
     }
-  } catch (emailError) {
-    console.error("Order confirmation email error:", emailError.message);
-  }
 
-  try {
-    await sendNewOrderAdminNotification({ order: updatedOrder });
-    await orderModel.findByIdAndUpdate(updatedOrder._id, {
-      $set: { "notificationsSent.adminAlertAt": new Date() },
-    });
-  } catch (adminError) {
-    console.error("Admin order notification error:", adminError.message);
+    try {
+      await sendNewOrderAdminNotification({ order: updatedOrder });
+      await orderModel.findByIdAndUpdate(updatedOrder._id, {
+        $set: { "notificationsSent.adminAlertAt": new Date() },
+      });
+    } catch (adminError) {
+      console.error("Admin order notification error:", adminError.message);
+    }
+  };
+
+  if (!deferNotifications) {
+    await sendNotifications();
   }
 
   return {
     success: true,
     alreadyProcessed: false,
     order: updatedOrder,
+    ...(deferNotifications ? { dispatchNotifications: sendNotifications } : {}),
   };
 };
 
@@ -1130,35 +1139,56 @@ const recordBalancePayment = async (req, res) => {
     const newBalanceDue = Math.max(totalOrderAmount - newAmountPaid, 0);
     const isNowFullyPaid = newBalanceDue === 0;
 
-    order.totalAmount = totalOrderAmount;
-    order.amountPaid = newAmountPaid;
-    order.balanceDue = newBalanceDue;
-    order.paymentStatus = isNowFullyPaid ? "paid" : "partially_paid";
-    order.payment = isNowFullyPaid;
-    order.payments = Array.isArray(order.payments) ? order.payments : [];
-    order.payments.push(paymentEntry);
+    const setFields = {
+      totalAmount: totalOrderAmount,
+      amountPaid: newAmountPaid,
+      balanceDue: newBalanceDue,
+      paymentStatus: isNowFullyPaid ? "paid" : "partially_paid",
+      payment: isNowFullyPaid,
+    };
 
     if (markPickedUp && isNowFullyPaid) {
       if (order.fulfillmentMethod === "pickup") {
-        order.status = "Picked Up";
-        order.pickupDetails = {
-          ...(order.pickupDetails || {}),
-          pickedUpAt: new Date(),
-        };
+        setFields.status = "Picked Up";
+        setFields["pickupDetails.pickedUpAt"] = new Date();
       } else {
-        order.status = "Delivered";
+        setFields.status = "Delivered";
       }
     }
 
-    await order.save();
+    // Atomic conditional update prevents double-recording if two admins click simultaneously
+    const concurrencyFilter = {
+      _id: order._id,
+      $or: [
+        { balanceDue: currentBalanceDue },
+        { balanceDue: { $exists: false }, payment: false },
+      ],
+    };
+
+    const updatedOrder = await orderModel.findOneAndUpdate(
+      concurrencyFilter,
+      {
+        $set: setFields,
+        $push: { payments: paymentEntry },
+      },
+      { new: true },
+    );
+
+    if (!updatedOrder) {
+      return res.status(409).json({
+        success: false,
+        message:
+          "Order balance was already updated by another action. Please refresh and try again.",
+      });
+    }
 
     // Send balance receipt email (non-blocking)
     try {
-      const emailTo = await resolveCustomerEmail(order);
+      const emailTo = await resolveCustomerEmail(updatedOrder);
       if (emailTo) {
         await sendBalancePaymentReceiptEmail({
           to: emailTo,
-          order,
+          order: updatedOrder,
           paymentEntry,
         });
       }
@@ -1171,7 +1201,7 @@ const recordBalancePayment = async (req, res) => {
       message: isNowFullyPaid
         ? "Remaining balance recorded and order marked fully paid."
         : "Partial balance payment recorded.",
-      order,
+      order: updatedOrder,
     });
   } catch (error) {
     console.error("Record balance payment error:", error);
@@ -1381,6 +1411,7 @@ const paystackWebhook = async (req, res) => {
         reference,
         paymentData,
         source: "webhook",
+        deferNotifications: true,
       });
       if (!confirmResult.success) {
         console.error(
@@ -1388,7 +1419,12 @@ const paystackWebhook = async (req, res) => {
           confirmResult.message,
         );
       }
-      return res.sendStatus(200);
+      // Respond 200 immediately so Paystack never times out waiting on email retries
+      res.sendStatus(200);
+      if (typeof confirmResult.dispatchNotifications === "function") {
+        await confirmResult.dispatchNotifications();
+      }
+      return;
     }
 
     // Fallback path: legacy client-only Paystack payment or recovery record

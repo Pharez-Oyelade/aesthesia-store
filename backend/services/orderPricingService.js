@@ -209,14 +209,26 @@ export async function calculateAuthoritativeOrder({
     }
   }
 
-  // Resolve discount server-side
-  const discount =
-    isDiscountWaitlistEnabled && discountCode
-      ? await resolveDiscountForCode({
-          code: String(discountCode).trim(),
-          items: normalizedItems,
-        })
-      : null;
+  // Resolve discount server-side — reject explicitly submitted invalid/expired codes
+  // so customers are never silently charged a higher undiscounted amount.
+  const trimmedDiscountCode = String(discountCode || "").trim();
+  let discount = null;
+  if (isDiscountWaitlistEnabled && trimmedDiscountCode) {
+    discount = await resolveDiscountForCode({
+      code: trimmedDiscountCode,
+      items: normalizedItems,
+    });
+
+    if (!discount?.success) {
+      return {
+        success: false,
+        statusCode: 400,
+        message:
+          discount?.message ||
+          "Discount code is invalid or expired. Please remove it and try again.",
+      };
+    }
+  }
 
   const discountAmount = discount?.success
     ? Number(discount.discountAmount) || 0

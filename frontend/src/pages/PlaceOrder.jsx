@@ -91,6 +91,9 @@ const PlaceOrder = () => {
     script.id = "paystack-v2-script";
     script.src = "https://js.paystack.co/v2/inline.js";
     script.async = true;
+    script.onerror = () => {
+      script.remove();
+    };
     document.body.appendChild(script);
   }, []);
 
@@ -486,6 +489,11 @@ const PlaceOrder = () => {
         }
 
         setCartItems({});
+        try {
+          localStorage.removeItem("pendingCart");
+        } catch (e) {
+          console.error("Error clearing pendingCart:", e);
+        }
         setSelectedCountry("");
         setSelectedLocation("");
         setIsGuestMode(false);
