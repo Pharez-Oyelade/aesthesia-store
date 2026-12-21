@@ -4,12 +4,22 @@ import {
   FULL_SET_LABEL,
   SET_PIECE_KEY,
   hasSeparatePieces,
+  isPieceDetailed as isBackendPieceDetailed,
+  isSetPieceSoldOut as isBackendPieceSoldOut,
+  resolveProductOptionDetails as resolveBackendOptionDetails,
+  resolveProductOptionImages as resolveBackendOptionImages,
   resolveProductOptionPricing as resolveBackendOptionPricing,
   getOrderItemSetPiece,
 } from "../utils/setPieceHelpers.js";
 import {
+  findSetPieceByQueryParam,
   getProductCardPricing,
   getSetPieceOptions,
+  getSetPieceQueryParam,
+  hasDetailedSetPieces,
+  isSetPieceSoldOut as isFrontendPieceSoldOut,
+  resolveProductOptionDetails as resolveFrontendOptionDetails,
+  resolveProductOptionImages as resolveFrontendOptionImages,
   resolveProductOptionPricing as resolveFrontendOptionPricing,
 } from "../../frontend/src/utils/setPieceHelpers.js";
 import { calculateCartWeight as calculateFrontendCartWeight } from "../../frontend/src/services/shippingService.js";
@@ -171,4 +181,230 @@ test("calculateDiscountBaseFromItems prices set pieces separately during discoun
   assert.equal(base.cartSubtotal, 105000);
   assert.equal(base.eligibleSubtotal, 105000);
   assert.equal(resolveDiscountAmount(base.eligibleSubtotal, "percentage", 10), 10500);
+});
+
+test("productModel keeps null defaults for unset set-piece override fields", () => {
+  const doc = new productModel({
+    name: "Legacy Set",
+    description: "Parent description",
+    price: 55000,
+    image: [{ url: "https://example.com/set.jpg", public_id: "set1" }],
+    sellPiecesSeparately: true,
+    setPieces: [{ name: "Top", price: 25000 }],
+    date: Date.now(),
+  });
+
+  const piece = doc.setPieces[0];
+  assert.equal(piece.name, "Top");
+  assert.equal(piece.price, 25000);
+  assert.deepEqual(piece.images, []);
+  assert.equal(piece.description, "");
+  assert.equal(piece.specificDetails, "");
+  assert.equal(piece.sizes, null);
+  assert.equal(piece.colors, null);
+  assert.equal(piece.fitLength, null);
+  assert.equal(piece.customMeasurementsEnabled, null);
+  assert.equal(piece.measurementFields, null);
+  assert.equal(piece.soldOut, false);
+});
+
+test("resolveProductOptionDetails handles inheritance, copy isolation, explicit empty overrides, and custom overrides", () => {
+  const detailedProduct = {
+    _id: "65f1a2b3c4d5e6f7a8b9c0e1",
+    name: "Zuri Co-ord Set",
+    description: "Full two-piece set description.",
+    specificDetails: "Includes top and trousers.",
+    price: 75000,
+    onSale: false,
+    salePrice: 0,
+    weight: 700,
+    soldOut: false,
+    image: [
+      { url: "https://example.com/full-1.jpg", public_id: "full1" },
+      { url: "https://example.com/full-2.jpg", public_id: "full2" },
+    ],
+    sizes: ["8", "10", "12", "14"],
+    colors: ["Black", "Ivory"],
+    fitLength: ["Petite", "Regular", "Tall"],
+    customMeasurementsEnabled: true,
+    measurementFields: [
+      { name: "waist", label: "Waist (in)", placeholder: "28" },
+      { name: "bust", label: "Bust (in)", placeholder: "34" },
+    ],
+    sellPiecesSeparately: true,
+    setPieces: [
+      {
+        name: "Simple Top",
+        price: 30000,
+        salePrice: 0,
+        weight: null,
+        images: [],
+        description: "",
+        specificDetails: "",
+        sizes: null,
+        colors: null,
+        fitLength: null,
+        customMeasurementsEnabled: null,
+        measurementFields: null,
+        soldOut: false,
+      },
+      {
+        name: "Wide Leg Trousers",
+        price: 45000,
+        salePrice: 0,
+        weight: 400,
+        images: [
+          { url: "https://example.com/trousers-1.jpg", public_id: "t1" },
+        ],
+        description: "Tailored high-waisted trousers.",
+        specificDetails: "",
+        sizes: ["10", "12"],
+        colors: ["Black"],
+        fitLength: ["Regular", "Tall"],
+        customMeasurementsEnabled: true,
+        measurementFields: [
+          { name: "waist", label: "Waist (in)", placeholder: "28" },
+          { name: "inseam", label: "Inseam (in)", placeholder: "31" },
+        ],
+        soldOut: false,
+      },
+      {
+        name: "Silk Scarf",
+        price: 12000,
+        salePrice: 0,
+        weight: 100,
+        images: [],
+        description: "",
+        specificDetails: "One size silk accessory.",
+        sizes: [],
+        colors: [],
+        fitLength: [],
+        customMeasurementsEnabled: false,
+        measurementFields: [],
+        soldOut: false,
+      },
+    ],
+  };
+
+  for (const resolver of [
+    resolveBackendOptionDetails,
+    resolveFrontendOptionDetails,
+  ]) {
+    // Simple piece inherits everything from parent
+    const simpleTop = resolver(detailedProduct, "Simple Top");
+    assert.equal(simpleTop.isUsingPieceImages, false);
+    assert.equal(simpleTop.images.length, 2);
+    assert.equal(simpleTop.description, "Full two-piece set description.");
+    assert.equal(simpleTop.specificDetails, "Includes top and trousers.");
+    assert.deepEqual(simpleTop.sizes, ["8", "10", "12", "14"]);
+    assert.deepEqual(simpleTop.colors, ["Black", "Ivory"]);
+    assert.deepEqual(simpleTop.fitLength, ["Petite", "Regular", "Tall"]);
+    assert.equal(simpleTop.measurementFields.length, 2);
+
+    // Detailed piece overrides media, copy (no parent specificDetails leak!), and options
+    const trousers = resolver(detailedProduct, "Wide Leg Trousers");
+    assert.equal(trousers.isUsingPieceImages, true);
+    assert.equal(trousers.primaryImageUrl, "https://example.com/trousers-1.jpg");
+    assert.equal(trousers.description, "Tailored high-waisted trousers.");
+    assert.equal(trousers.specificDetails, ""); // does NOT leak parent "Includes top and trousers."
+    assert.deepEqual(trousers.sizes, ["10", "12"]);
+    assert.deepEqual(trousers.colors, ["Black"]);
+    assert.deepEqual(trousers.fitLength, ["Regular", "Tall"]);
+    assert.deepEqual(
+      trousers.measurementFields.map((f) => f.name),
+      ["waist", "inseam"],
+    );
+
+    // Explicit empty overrides disable parent controls instead of inheriting
+    const scarf = resolver(detailedProduct, "Silk Scarf");
+    assert.deepEqual(scarf.sizes, []);
+    assert.deepEqual(scarf.colors, []);
+    assert.deepEqual(scarf.fitLength, []);
+    assert.equal(scarf.customMeasurementsEnabled, false);
+    assert.deepEqual(scarf.measurementFields, []);
+    assert.equal(scarf.specificDetails, "One size silk accessory.");
+  }
+
+  assert.equal(
+    resolveBackendOptionImages(detailedProduct, "Wide Leg Trousers")[0].url,
+    "https://example.com/trousers-1.jpg",
+  );
+  assert.equal(
+    resolveFrontendOptionImages(detailedProduct, "Simple Top")[0].url,
+    "https://example.com/full-1.jpg",
+  );
+});
+
+test("sold-out precedence, card pricing exclusion, showcase detection, and URL query param helpers", () => {
+  assert.equal(hasDetailedSetPieces(twoPieceProduct), false);
+  assert.equal(isBackendPieceDetailed(twoPieceProduct.setPieces[0]), false);
+
+  const productWithSoldOutCheapPiece = {
+    ...twoPieceProduct,
+    soldOut: false,
+    setPieces: [
+      {
+        name: "Top",
+        price: 15000,
+        salePrice: 0,
+        weight: 250,
+        soldOut: true,
+        images: [{ url: "https://example.com/top.jpg", public_id: "top1" }],
+      },
+      {
+        name: "Wide Leg Trousers",
+        price: 38000,
+        salePrice: 0,
+        weight: 450,
+        soldOut: false,
+        description: "Crisp trousers.",
+      },
+    ],
+  };
+
+  assert.equal(hasDetailedSetPieces(productWithSoldOutCheapPiece), true);
+  assert.equal(isBackendPieceDetailed(productWithSoldOutCheapPiece.setPieces[0]), true);
+
+  for (const soldOutFn of [isBackendPieceSoldOut, isFrontendPieceSoldOut]) {
+    assert.equal(soldOutFn(productWithSoldOutCheapPiece, "Top"), true);
+    assert.equal(soldOutFn(productWithSoldOutCheapPiece, "Wide Leg Trousers"), false);
+    assert.equal(soldOutFn(productWithSoldOutCheapPiece, FULL_SET_LABEL), false);
+
+    const parentSoldOut = { ...productWithSoldOutCheapPiece, soldOut: true };
+    assert.equal(soldOutFn(parentSoldOut, "Wide Leg Trousers"), true);
+    assert.equal(soldOutFn(parentSoldOut, FULL_SET_LABEL), true);
+  }
+
+  // Sold-out cheap Top (15,000) is excluded from "From" price -> lowest available is Trousers (38,000)
+  const cardPricing = getProductCardPricing(productWithSoldOutCheapPiece);
+  assert.equal(cardPricing.lowestOptionPrice, 38000);
+  assert.equal(cardPricing.showFromPrefix, true);
+
+  // If ALL options are sold out, still falls back cleanly to lowest priced option
+  const allSoldOut = {
+    ...productWithSoldOutCheapPiece,
+    soldOut: true,
+  };
+  const allSoldOutPricing = getProductCardPricing(allSoldOut);
+  assert.equal(allSoldOutPricing.lowestOptionPrice, 15000);
+
+  // URL ?piece= round-trip
+  assert.equal(getSetPieceQueryParam("Full Set"), "full-set");
+  assert.equal(getSetPieceQueryParam("Wide Leg Trousers"), "wide-leg-trousers");
+  assert.equal(
+    findSetPieceByQueryParam(productWithSoldOutCheapPiece, "wide-leg-trousers"),
+    "Wide Leg Trousers",
+  );
+  assert.equal(
+    findSetPieceByQueryParam(productWithSoldOutCheapPiece, "Top"),
+    "Top",
+  );
+  assert.equal(
+    findSetPieceByQueryParam(productWithSoldOutCheapPiece, "full-set"),
+    FULL_SET_LABEL,
+  );
+  assert.equal(
+    findSetPieceByQueryParam(productWithSoldOutCheapPiece, "non-existent"),
+    "",
+  );
 });

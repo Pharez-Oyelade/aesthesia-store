@@ -6,7 +6,7 @@ import React, {
   useRef,
   useState,
 } from "react";
-import { Link, useParams } from "react-router-dom";
+import { Link, useParams, useSearchParams } from "react-router-dom";
 import { LuChevronDown, LuChevronUp, LuMaximize2 } from "react-icons/lu";
 import { shopContext } from "../context/ShopContext";
 import { assets } from "../assets/assets";
@@ -21,22 +21,25 @@ import { productReviews } from "../../data/productReview";
 import ProductReview from "../components/ProductReview";
 import ProductImageLightbox from "../components/ProductImageLightbox";
 import AddedToCartModal from "../components/AddedToCartModal";
+import SetPiecesShowcase from "../components/SetPiecesShowcase";
 import {
   getCollectionHierarchyForProduct,
   getCollectionUrl,
   isHairCollection,
 } from "../utils/collectionHelpers";
 import {
+  FULL_SET_LABEL,
+  findSetPieceByQueryParam,
   getProductCardPricing,
   getSetPieceOptions,
+  getSetPieceQueryParam,
+  hasDetailedSetPieces,
   hasSeparatePieces,
+  resolveProductOptionDetails,
   resolveProductOptionPricing,
   SET_PIECE_KEY,
 } from "../utils/setPieceHelpers";
-import {
-  ADDITIONAL_NOTES_KEY,
-  resolveProductMeasurementFields,
-} from "../utils/measurementHelpers";
+import { ADDITIONAL_NOTES_KEY } from "../utils/measurementHelpers";
 import {
   findProductByParam,
   getProductSlug,
@@ -52,6 +55,9 @@ const HEIGHT_FIT_GUIDE = [
 
 const Product = () => {
   const { slug, productId, id } = useParams();
+  const [searchParams, setSearchParams] = useSearchParams();
+  const searchParamsRef = useRef(searchParams);
+  searchParamsRef.current = searchParams;
   const routeParam = slug || productId || id;
   const {
     products,
@@ -90,6 +96,7 @@ const Product = () => {
   const [missingFieldKey, setMissingFieldKey] = useState("");
   const [addedToCartSummary, setAddedToCartSummary] = useState(null);
 
+  const productTopRef = useRef(null);
   const pieceSectionRef = useRef(null);
   const sizeSectionRef = useRef(null);
   const colorSectionRef = useRef(null);
@@ -101,15 +108,31 @@ const Product = () => {
   const isCustom = isCustomColor(color);
   const reviewsEnabled = import.meta.env.VITE_REVIEWS_ENABLED === "true";
 
-  const productImages = useMemo(
-    () => (productData?.image || []).filter((item) => Boolean(item?.url)),
-    [productData],
+  const isHairProduct = useMemo(
+    () => isHairCollection(productData, collection),
+    [productData, collection],
   );
+  const activeOption = useMemo(
+    () =>
+      resolveProductOptionDetails(productData, selectedPiece, {
+        isHair: isHairProduct,
+      }),
+    [productData, selectedPiece, isHairProduct],
+  );
+  const productImages = activeOption.images;
   const activeImageIndex =
     productImages.length > 0
       ? Math.min(selectedImageIndex, productImages.length - 1)
       : 0;
   const image = productImages[activeImageIndex]?.url || "";
+  const activeDescription = activeOption.description;
+  const activeSpecificDetails = activeOption.specificDetails;
+  const isCurrentOptionSoldOut = Boolean(
+    productData?.soldOut || activeOption.soldOut,
+  );
+  const isPieceOnlySoldOut = Boolean(
+    !productData?.soldOut && activeOption.isPieceSoldOut,
+  );
 
   const sizeGuideImages = useMemo(() => [{ url: assets.size_chart }], []);
 
@@ -156,14 +179,21 @@ const Product = () => {
       case "description":
         return (
           <div className="space-y-3">
-            <p className="font-bold text-gray-900">{productData.name}</p>
+            <p className="font-bold text-gray-900">
+              {productData.name}
+              {activeOption.isIndividualPiece && (
+                <span className="ml-2 text-sm font-semibold text-[#691110]">
+                  — {activeOption.pieceLabel}
+                </span>
+              )}
+            </p>
             {productData.tagline && (
               <p className="italic text-gray-600">{productData.tagline}</p>
             )}
-            <p className="whitespace-pre-wrap">{productData.description}</p>
-            {productData.specificDetails && (
-              <p className="pt-2 font-medium text-gray-800">
-                {productData.specificDetails}
+            <p className="whitespace-pre-wrap">{activeDescription}</p>
+            {activeSpecificDetails && (
+              <p className="pt-2 font-medium text-gray-800 whitespace-pre-wrap">
+                {activeSpecificDetails}
               </p>
             )}
           </div>
@@ -214,13 +244,18 @@ const Product = () => {
         }
       }
       setProductData(prod || null);
+      const initialPieceParam = searchParamsRef.current.get("piece") || "";
+      const matchedInitialPiece = findSetPieceByQueryParam(
+        prod,
+        initialPieceParam,
+      );
       setSelectedImageIndex(0);
       setLightboxMode(null);
       setAddedToCartSummary(null);
       setSize("");
       setColor("");
       setFitLength("");
-      setSelectedPiece("");
+      setSelectedPiece(matchedInitialPiece);
       setQuantity(1);
       setNote("");
       setAdditionalNotes("");
@@ -262,37 +297,22 @@ const Product = () => {
     () => getCollectionHierarchyForProduct(productData, collection),
     [productData, collection],
   );
-  const isHairProduct = useMemo(
-    () => isHairCollection(productData, collection),
-    [productData, collection],
-  );
-  const measurementFields = useMemo(
-    () =>
-      resolveProductMeasurementFields(productData, {
-        isHair: isHairProduct,
-      }),
-    [productData, isHairProduct],
-  );
+  const measurementFields = activeOption.measurementFields;
   const requiresMeasurements = Boolean(
     productData && measurementFields.length > 0,
   );
   const availableSizes = useMemo(
-    () =>
-      productData?.sizes
-        ? productData.sizes.slice().sort((a, b) => Number(a) - Number(b))
-        : [],
-    [productData],
+    () => activeOption.sizes.slice().sort((a, b) => Number(a) - Number(b)),
+    [activeOption.sizes],
   );
-  const availableColors = useMemo(
-    () => (productData?.colors ? productData.colors : []),
-    [productData],
-  );
-  const availableFitLengths = useMemo(
-    () => (productData?.fitLength ? productData.fitLength : []),
-    [productData],
-  );
+  const availableColors = activeOption.colors;
+  const availableFitLengths = activeOption.fitLength;
   const hasPieceOptions = useMemo(
     () => hasSeparatePieces(productData),
+    [productData],
+  );
+  const showPiecesShowcase = useMemo(
+    () => hasDetailedSetPieces(productData),
     [productData],
   );
   const pieceOptions = useMemo(
@@ -306,6 +326,72 @@ const Product = () => {
   const selectedPricing = useMemo(
     () => resolveProductOptionPricing(productData, selectedPiece),
     [productData, selectedPiece],
+  );
+
+  const handleSelectPiece = useCallback(
+    (nextPieceName) => {
+      if (!productData) return;
+
+      const nextOption = resolveProductOptionDetails(
+        productData,
+        nextPieceName,
+        { isHair: isHairProduct },
+      );
+
+      setSelectedPiece(nextPieceName);
+      setSelectedImageIndex(0);
+      setFormError("");
+      setMissingFieldKey((prev) => (prev === "setPiece" ? "" : prev));
+
+      // Preserve selections that stay valid under the new piece's overrides
+      setSize((prevSize) =>
+        prevSize && nextOption.sizes.includes(prevSize) ? prevSize : "",
+      );
+      setColor((prevColor) => {
+        const keep = prevColor && nextOption.colors.includes(prevColor);
+        if (!keep) {
+          setNote("");
+          return "";
+        }
+        return prevColor;
+      });
+      setFitLength((prevFit) =>
+        prevFit && nextOption.fitLength.includes(prevFit) ? prevFit : "",
+      );
+      setMeasurements((prevMeasurements) => {
+        const allowedKeys = new Set(
+          nextOption.measurementFields.map((field) => field.name),
+        );
+        const nextMeasurements = {};
+        for (const [key, val] of Object.entries(prevMeasurements)) {
+          if (allowedKeys.has(key)) {
+            nextMeasurements[key] = val;
+          }
+        }
+        return nextMeasurements;
+      });
+
+      const nextParams = new URLSearchParams(searchParamsRef.current);
+      const pieceSlug = getSetPieceQueryParam(nextPieceName);
+      if (pieceSlug) {
+        nextParams.set("piece", pieceSlug);
+      } else {
+        nextParams.delete("piece");
+      }
+      setSearchParams(nextParams, { replace: true });
+    },
+    [productData, isHairProduct, setSearchParams],
+  );
+
+  const handleShowcaseSelectPiece = useCallback(
+    (pieceName) => {
+      handleSelectPiece(pieceName);
+      productTopRef.current?.scrollIntoView({
+        behavior: "smooth",
+        block: "start",
+      });
+    },
+    [handleSelectPiece],
   );
 
   // Check required selections in top-to-bottom visual order
@@ -400,7 +486,7 @@ const Product = () => {
 
   const handleAddToCart = (e) => {
     e.preventDefault();
-    if (!productData || productData.soldOut) return;
+    if (!productData || isCurrentOptionSoldOut) return;
 
     if (missingOption) {
       scrollToMissingOption(missingOption);
@@ -441,7 +527,7 @@ const Product = () => {
 
     setAddedToCartSummary({
       name: productData.name,
-      imageUrl: image,
+      imageUrl: activeOption.primaryImageUrl || image,
       setPiece: hasPieceOptions ? selectedPiece : "",
       size,
       color,
@@ -502,7 +588,7 @@ const Product = () => {
   }
 
   const isWishlisted = Boolean(wishlist && wishlist.includes(productData._id));
-  const ctaLabel = productData.soldOut
+  const ctaLabel = isCurrentOptionSoldOut
     ? "Sold Out"
     : missingOption
       ? "Select Options"
@@ -513,7 +599,10 @@ const Product = () => {
   return (
     <div>
       <div className="min-h-screen py-6 md:py-10">
-        <div className="max-w-6xl mx-auto bg-white rounded-3xl shadow-2xl px-4 py-5 md:p-12">
+        <div
+          ref={productTopRef}
+          className="max-w-6xl mx-auto bg-white rounded-3xl shadow-2xl px-4 py-5 md:p-12 scroll-mt-24"
+        >
           {/* Breadcrumb */}
           <nav
             aria-label="Breadcrumb"
@@ -584,17 +673,40 @@ const Product = () => {
             {/* Product Images (Sticky on desktop) */}
             <div className="flex-1 flex flex-col gap-5 md:sticky md:top-32 md:self-start md:h-fit">
               <div className="w-full aspect-square bg-gray-50 rounded-2xl flex items-center justify-center overflow-hidden shadow-md relative group">
+                {activeOption.isIndividualPiece &&
+                  activeOption.isUsingPieceImages && (
+                    <div className="absolute top-3 left-3 right-3 z-10 flex items-center justify-between gap-2 pointer-events-none">
+                      <span className="pointer-events-auto inline-flex items-center px-3 py-1 rounded-full bg-black/70 backdrop-blur-sm text-white text-xs font-semibold shadow-sm">
+                        Viewing: {activeOption.pieceLabel}
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() => handleSelectPiece(FULL_SET_LABEL)}
+                        className="pointer-events-auto px-3 py-1 rounded-full bg-white/95 hover:bg-white text-gray-900 text-xs font-semibold shadow-sm border border-gray-200 transition cursor-pointer"
+                      >
+                        View Full Set
+                      </button>
+                    </div>
+                  )}
                 {image ? (
                   <button
                     type="button"
                     onClick={openImageModal}
                     className="relative w-full h-full cursor-zoom-in focus:outline-none focus-visible:ring-2 focus-visible:ring-[#691110] rounded-2xl overflow-hidden block"
-                    aria-label={`View full size image of ${productData.name}`}
+                    aria-label={`View full size image of ${
+                      activeOption.isIndividualPiece
+                        ? `${productData.name} — ${activeOption.pieceLabel}`
+                        : productData.name
+                    }`}
                   >
                     <img
                       src={getOptimizedUrl(image, 800)}
                       className="object-cover w-full h-full transition-transform duration-300 group-hover:scale-105"
-                      alt={productData.name}
+                      alt={
+                        activeOption.isIndividualPiece
+                          ? `${productData.name} — ${activeOption.pieceLabel}`
+                          : productData.name
+                      }
                     />
                     <span className="pointer-events-none absolute bottom-3 right-3 inline-flex items-center gap-1.5 rounded-full bg-black/65 backdrop-blur-sm px-3 py-1.5 text-xs font-medium text-white shadow-md opacity-90 md:opacity-0 md:group-hover:opacity-100 md:group-focus-within:opacity-100 transition-opacity duration-200">
                       <LuMaximize2 className="w-3.5 h-3.5" aria-hidden="true" />
@@ -720,6 +832,21 @@ const Product = () => {
                   </div>
                 )}
 
+                {isPieceOnlySoldOut && (
+                  <div className="mb-4">
+                    <span className="inline-block bg-red-600 text-white text-xs font-bold px-3 py-1 rounded-full shadow-xs">
+                      {activeOption.pieceLabel} Sold Out
+                    </span>
+                    <div className="mt-2 p-3 bg-red-50 border border-red-200 rounded-lg">
+                      <p className="text-sm text-red-800">
+                        <strong>Sold Out:</strong> {activeOption.pieceLabel} is
+                        currently out of stock. Select Full Set or another
+                        available piece to order.
+                      </p>
+                    </div>
+                  </div>
+                )}
+
                 {/* Price */}
                 <div className="mb-4">
                   <div className="text-2xl sm:text-3xl font-semibold text-[#691110] flex items-center flex-wrap gap-2">
@@ -823,10 +950,10 @@ const Product = () => {
 
                 {/* Summary Description */}
                 <p className="text-gray-600 mb-4 leading-relaxed text-base">
-                  {productData.description.length > charLimit
-                    ? productData.description.substring(0, charLimit) + "..."
-                    : productData.description}{" "}
-                  {productData.description.length > charLimit && (
+                  {activeDescription.length > charLimit
+                    ? activeDescription.substring(0, charLimit) + "..."
+                    : activeDescription}{" "}
+                  {activeDescription.length > charLimit && (
                     <a
                       onClick={(e) => scrollToTab(e, "description")}
                       href="#description"
@@ -837,9 +964,9 @@ const Product = () => {
                   )}
                 </p>
 
-                {productData.specificDetails && (
-                  <p className="mb-5 text-sm font-semibold text-gray-800">
-                    {productData.specificDetails}
+                {activeSpecificDetails && (
+                  <p className="mb-5 text-sm font-semibold text-gray-800 whitespace-pre-wrap">
+                    {activeSpecificDetails}
                   </p>
                 )}
 
@@ -872,49 +999,85 @@ const Product = () => {
                         )}
                       </p>
                       <div className="flex gap-2.5 flex-wrap">
-                        {pieceOptions.map((opt) => (
-                          <button
-                            type="button"
-                            key={opt.name}
-                            aria-pressed={opt.name === selectedPiece}
-                            disabled={productData.soldOut}
-                            onClick={() => {
-                              setSelectedPiece(opt.name);
-                              if (missingFieldKey === "setPiece") {
-                                setMissingFieldKey("");
-                              }
-                              setFormError("");
-                            }}
-                            className={`px-4 py-2.5 rounded-lg border-2 transition-all duration-200 text-left focus:outline-none focus-visible:ring-2 focus-visible:ring-[#691110] cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed ${
-                              opt.name === selectedPiece
-                                ? "border-[#691110] bg-red-50 text-[#691110]"
-                                : "border-gray-300 bg-white text-gray-700 hover:bg-gray-50 hover:border-gray-400"
-                            }`}
-                          >
-                            <span className="block font-semibold text-sm">
-                              {opt.name}
-                            </span>
-                            <span className="mt-0.5 flex items-center gap-1.5 text-xs">
-                              {opt.isOnSale && (
-                                <span className="line-through text-gray-400">
-                                  {currency}
-                                  {convertPrice(opt.basePrice)}
-                                </span>
+                        {pieceOptions.map((opt) => {
+                          const isSelected = opt.name === selectedPiece;
+                          const isOptSoldOut = Boolean(opt.soldOut);
+                          const showThumb = Boolean(
+                            opt.isIndividualPiece && opt.primaryImageUrl,
+                          );
+                          return (
+                            <button
+                              type="button"
+                              key={opt.name}
+                              aria-pressed={isSelected}
+                              onClick={() => handleSelectPiece(opt.name)}
+                              className={`flex items-center gap-2.5 px-3.5 py-2 rounded-lg border-2 transition-all duration-200 text-left focus:outline-none focus-visible:ring-2 focus-visible:ring-[#691110] cursor-pointer ${
+                                isSelected
+                                  ? "border-[#691110] bg-red-50 text-[#691110]"
+                                  : isOptSoldOut
+                                    ? "border-gray-200 bg-gray-50 text-gray-500 hover:border-gray-300"
+                                    : "border-gray-300 bg-white text-gray-700 hover:bg-gray-50 hover:border-gray-400"
+                              }`}
+                            >
+                              {showThumb && (
+                                <img
+                                  src={getOptimizedUrl(opt.primaryImageUrl, 120)}
+                                  alt={opt.name}
+                                  className={`w-10 h-10 rounded-md object-cover shrink-0 border border-gray-200 ${
+                                    isOptSoldOut ? "opacity-60" : ""
+                                  }`}
+                                />
                               )}
-                              <span
-                                className={
-                                  opt.name === selectedPiece
-                                    ? "font-bold text-[#691110]"
-                                    : "font-medium text-gray-600"
-                                }
-                              >
-                                {currency}
-                                {convertPrice(opt.unitPrice)}
-                              </span>
-                            </span>
-                          </button>
-                        ))}
+                              <div className="min-w-0">
+                                <span className="flex items-center gap-1.5 font-semibold text-sm">
+                                  <span>{opt.name}</span>
+                                  {isOptSoldOut && (
+                                    <span className="px-1.5 py-0.5 text-[10px] font-bold uppercase rounded bg-red-100 text-red-700">
+                                      Sold Out
+                                    </span>
+                                  )}
+                                </span>
+                                <span className="mt-0.5 flex items-center gap-1.5 text-xs">
+                                  {opt.isOnSale && (
+                                    <span className="line-through text-gray-400">
+                                      {currency}
+                                      {convertPrice(opt.basePrice)}
+                                    </span>
+                                  )}
+                                  <span
+                                    className={
+                                      isSelected
+                                        ? "font-bold text-[#691110]"
+                                        : "font-medium text-gray-600"
+                                    }
+                                  >
+                                    {currency}
+                                    {convertPrice(opt.unitPrice)}
+                                  </span>
+                                </span>
+                              </div>
+                            </button>
+                          );
+                        })}
                       </div>
+                      {activeOption.isIndividualPiece &&
+                        activeOption.isUsingPieceImages && (
+                          <div className="mt-2.5 flex items-center justify-between gap-2 text-xs text-gray-600 bg-gray-50 border border-gray-200 rounded-lg px-3 py-2 md:hidden">
+                            <span>
+                              Showing photos for{" "}
+                              <strong className="text-gray-900">
+                                {activeOption.pieceLabel}
+                              </strong>
+                            </span>
+                            <button
+                              type="button"
+                              onClick={openImageModal}
+                              className="font-semibold text-[#691110] underline shrink-0 cursor-pointer"
+                            >
+                              Open gallery
+                            </button>
+                          </div>
+                        )}
                       {missingFieldKey === "setPiece" && (
                         <p className="text-xs font-medium text-red-600 mt-2">
                           Please select the full set or an individual piece to
@@ -961,7 +1124,7 @@ const Product = () => {
                           <button
                             type="button"
                             aria-pressed={item === size}
-                            disabled={productData.soldOut}
+                            disabled={isCurrentOptionSoldOut}
                             onClick={() => {
                               setSize(item);
                               if (missingFieldKey === "size") {
@@ -1026,7 +1189,7 @@ const Product = () => {
                           <button
                             type="button"
                             aria-pressed={item === color}
-                            disabled={productData.soldOut}
+                            disabled={isCurrentOptionSoldOut}
                             onClick={() => {
                               setColor(item);
                               if (
@@ -1085,7 +1248,7 @@ const Product = () => {
                         type="text"
                         name="customColorNote"
                         id="custom-color-note"
-                        disabled={productData.soldOut}
+                        disabled={isCurrentOptionSoldOut}
                         placeholder="In what stunning color do you want your piece?"
                         className="px-4 py-2.5 rounded-lg border-2 transition-all duration-200 text-sm sm:text-base font-medium text-gray-800 focus:outline-none focus:border-[#691110] border-gray-300 w-full disabled:opacity-50 disabled:cursor-not-allowed"
                         value={note}
@@ -1149,7 +1312,7 @@ const Product = () => {
                           <button
                             type="button"
                             aria-pressed={item === fitLength}
-                            disabled={productData.soldOut}
+                            disabled={isCurrentOptionSoldOut}
                             onClick={() => {
                               setFitLength(item);
                               if (missingFieldKey === "fitLength") {
@@ -1254,7 +1417,7 @@ const Product = () => {
                                   type="text"
                                   inputMode="decimal"
                                   name={field.name}
-                                  disabled={productData.soldOut}
+                                  disabled={isCurrentOptionSoldOut}
                                   value={measurements[field.name] || ""}
                                   onChange={handleMeasurementChange}
                                   placeholder={
@@ -1282,7 +1445,7 @@ const Product = () => {
                       id="additional-notes"
                       name="additionalNotes"
                       rows={3}
-                      disabled={productData.soldOut}
+                      disabled={isCurrentOptionSoldOut}
                       value={additionalNotes}
                       onChange={(e) => setAdditionalNotes(e.target.value)}
                       placeholder="Add any extra sizing details, styling requests, or special instructions..."
@@ -1296,7 +1459,7 @@ const Product = () => {
                     <div className="inline-flex items-center gap-3">
                       <button
                         type="button"
-                        disabled={productData.soldOut || quantity <= 1}
+                        disabled={isCurrentOptionSoldOut || quantity <= 1}
                         onClick={() => setQuantity((q) => Math.max(1, q - 1))}
                         aria-label="Decrease quantity"
                         className="w-8 h-8 rounded-full bg-gray-200 text-xl font-bold flex items-center justify-center hover:bg-red-100 disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer"
@@ -1308,7 +1471,7 @@ const Product = () => {
                       </span>
                       <button
                         type="button"
-                        disabled={productData.soldOut}
+                        disabled={isCurrentOptionSoldOut}
                         onClick={() => setQuantity((q) => q + 1)}
                         aria-label="Increase quantity"
                         className="w-8 h-8 rounded-full bg-gray-200 text-xl font-bold flex items-center justify-center hover:bg-red-100 disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer"
@@ -1343,7 +1506,7 @@ const Product = () => {
                         <p>{formError}</p>
                       </div>
                     )}
-                    {!productData.soldOut &&
+                    {!isCurrentOptionSoldOut &&
                       (totalUnitFees > 0 || quantity > 1) && (
                         <div className="flex items-center justify-between md:justify-start md:gap-2 text-sm text-gray-700 font-medium">
                           <span>
@@ -1358,9 +1521,9 @@ const Product = () => {
                     <div className="flex items-center gap-3 justify-center md:justify-start w-full">
                       <button
                         type="submit"
-                        disabled={productData.soldOut}
+                        disabled={isCurrentOptionSoldOut}
                         className={`flex-1 md:flex-none w-full md:w-auto px-8 py-3.5 md:py-3 rounded-xl text-lg font-bold shadow-lg transition-all duration-200 active:scale-95 cursor-pointer disabled:opacity-60 disabled:cursor-not-allowed disabled:active:scale-100 ${
-                          !productData.soldOut && missingOption
+                          !isCurrentOptionSoldOut && missingOption
                             ? "bg-gray-900 hover:bg-gray-800 text-white"
                             : "bg-gradient-to-r from-[#691110] to-red-700 hover:from-red-800 hover:to-red-600 text-white"
                         }`}
@@ -1492,6 +1655,18 @@ const Product = () => {
           </p>
         </div>
 
+        {/* Buy Pieces Separately Showcase Strip */}
+        {showPiecesShowcase && (
+          <SetPiecesShowcase
+            product={productData}
+            pieceOptions={pieceOptions}
+            selectedPiece={selectedPiece}
+            currency={currency}
+            convertPrice={convertPrice}
+            onSelectPiece={handleShowcaseSelectPiece}
+          />
+        )}
+
         {/* Description & Size Guide Tabs */}
         <div
           ref={descriptionSectionRef}
@@ -1564,7 +1739,9 @@ const Product = () => {
         productName={
           activeLightboxMode === "size-guide"
             ? "Aesthesia Size Guide"
-            : productData.name
+            : activeOption.isIndividualPiece
+              ? `${productData.name} — ${activeOption.pieceLabel}`
+              : productData.name
         }
         onClose={closeLightboxModal}
         onSelectIndex={

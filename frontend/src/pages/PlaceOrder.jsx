@@ -9,6 +9,7 @@ import { Link } from "react-router-dom";
 import { trackOrderPlaced, updateMetaAdvancedMatching } from "../utils/metaPixel";
 import { trackOrderPlaced as trackOrderPlacedTT } from "../utils/tiktokPixel";
 import {
+  resolveProductOptionImages,
   resolveProductOptionPricing,
   SET_PIECE_KEY,
 } from "../utils/setPieceHelpers";
@@ -278,7 +279,10 @@ const PlaceOrder = () => {
                   _id: itemId,
                   name: product.name,
                   price: unitPrice,
-                  image: product.image,
+                  image: resolveProductOptionImages(product, setPiece).slice(
+                    0,
+                    1,
+                  ),
                   size,
                   color,
                   setPiece: setPiece || "",

@@ -7,6 +7,7 @@ import SetPiecesEditor from "../components/SetPiecesEditor";
 import MeasurementFieldsEditor from "../components/MeasurementFieldsEditor";
 import {
   serializeSetPiecesForApi,
+  uploadPendingSetPieceImages,
   validateSetPiecesClient,
 } from "../utils/setPieceUtils";
 import {
@@ -128,11 +129,21 @@ const Add = ({ token }) => {
         JSON.stringify(colors.length > 0 ? colors : []),
       );
       formData.append("weight", weight || "0");
+      let uploadedSetPieces = setPieces;
+      if (sellPiecesSeparately && setPieces.length > 0) {
+        uploadedSetPieces = await uploadPendingSetPieceImages(setPieces, {
+          backendUrl,
+          token,
+          axiosInstance: axios,
+        });
+        setSetPieces(uploadedSetPieces);
+      }
+
       formData.append("sellPiecesSeparately", sellPiecesSeparately);
       formData.append(
         "setPieces",
         JSON.stringify(
-          sellPiecesSeparately ? serializeSetPiecesForApi(setPieces) : [],
+          sellPiecesSeparately ? serializeSetPiecesForApi(uploadedSetPieces) : [],
         ),
       );
       formData.append("customMeasurementsEnabled", customMeasurementsEnabled);

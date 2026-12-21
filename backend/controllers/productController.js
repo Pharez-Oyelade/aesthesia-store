@@ -15,6 +15,7 @@ import {
 } from "../utils/productSlugHelpers.js";
 import {
   MAX_PRODUCT_IMAGES,
+  MAX_SET_PIECE_IMAGES,
   PRODUCT_IMAGE_FIELDS,
 } from "../utils/productImageConfig.js";
 
@@ -45,6 +46,83 @@ const generateUniqueProductSlug = async ({
     name,
     existingSlugs,
   });
+};
+
+const normalizeOptionalStringArray = (rawValue, fieldLabel, pieceName) => {
+  if (rawValue === null || typeof rawValue === "undefined") {
+    return { valid: true, value: null };
+  }
+
+  if (!Array.isArray(rawValue)) {
+    return {
+      valid: false,
+      message: `Set piece "${pieceName}" ${fieldLabel} must be a list`,
+      value: null,
+    };
+  }
+
+  const deduped = [];
+  const seen = new Set();
+  for (const item of rawValue) {
+    const cleaned = String(item ?? "").trim();
+    if (!cleaned || seen.has(cleaned)) continue;
+    seen.add(cleaned);
+    deduped.push(cleaned);
+  }
+
+  return { valid: true, value: deduped };
+};
+
+const parseAndValidateSetPieceImages = (rawImages, pieceName) => {
+  if (rawImages === null || typeof rawImages === "undefined") {
+    return { valid: true, images: [] };
+  }
+
+  if (!Array.isArray(rawImages)) {
+    return {
+      valid: false,
+      message: `Set piece "${pieceName}" images must be a list`,
+      images: [],
+    };
+  }
+
+  if (rawImages.length > MAX_SET_PIECE_IMAGES) {
+    return {
+      valid: false,
+      message: `Set piece "${pieceName}" can have at most ${MAX_SET_PIECE_IMAGES} images`,
+      images: [],
+    };
+  }
+
+  const images = [];
+  for (const img of rawImages) {
+    const url = String(img?.url || "").trim();
+    const public_id = String(img?.public_id || "").trim();
+    if (!url || !public_id) {
+      return {
+        valid: false,
+        message: `Each image for set piece "${pieceName}" must include a valid url and public_id`,
+        images: [],
+      };
+    }
+    images.push({ url, public_id });
+  }
+
+  return { valid: true, images };
+};
+
+const collectSetPiecePublicIds = (pieces = []) => {
+  const ids = new Set();
+  if (!Array.isArray(pieces)) return ids;
+  for (const piece of pieces) {
+    if (!Array.isArray(piece?.images)) continue;
+    for (const img of piece.images) {
+      if (img?.public_id) {
+        ids.add(String(img.public_id));
+      }
+    }
+  }
+  return ids;
 };
 
 const parseAndValidateSetPieces = (rawValue, isEnabled) => {
@@ -128,7 +206,74 @@ const parseAndValidateSetPieces = (rawValue, isEnabled) => {
       };
     }
 
-    normalized.push({ name, price, salePrice, weight });
+    const parsedImages = parseAndValidateSetPieceImages(entry?.images, name);
+    if (!parsedImages.valid) {
+      return { valid: false, message: parsedImages.message, pieces: [] };
+    }
+
+    const parsedSizes = normalizeOptionalStringArray(entry?.sizes, "sizes", name);
+    if (!parsedSizes.valid) {
+      return { valid: false, message: parsedSizes.message, pieces: [] };
+    }
+
+    const parsedColors = normalizeOptionalStringArray(entry?.colors, "colors", name);
+    if (!parsedColors.valid) {
+      return { valid: false, message: parsedColors.message, pieces: [] };
+    }
+
+    const parsedFitLength = normalizeOptionalStringArray(
+      entry?.fitLength,
+      "fit lengths",
+      name,
+    );
+    if (!parsedFitLength.valid) {
+      return { valid: false, message: parsedFitLength.message, pieces: [] };
+    }
+
+    const rawMeasurementsFlag = entry?.customMeasurementsEnabled;
+    let customMeasurementsEnabled = null;
+    let measurementFields = null;
+
+    if (
+      typeof rawMeasurementsFlag !== "undefined" &&
+      rawMeasurementsFlag !== null &&
+      rawMeasurementsFlag !== "" &&
+      rawMeasurementsFlag !== "null"
+    ) {
+      customMeasurementsEnabled = parseBooleanField(rawMeasurementsFlag);
+      if (customMeasurementsEnabled) {
+        const parsedFields = parseAndValidateMeasurementFields(
+          entry?.measurementFields,
+          true,
+        );
+        if (!parsedFields.valid) {
+          return {
+            valid: false,
+            message: `Set piece "${name}": ${parsedFields.message}`,
+            pieces: [],
+          };
+        }
+        measurementFields = parsedFields.fields;
+      } else {
+        measurementFields = [];
+      }
+    }
+
+    normalized.push({
+      name,
+      price,
+      salePrice,
+      weight,
+      images: parsedImages.images,
+      description: String(entry?.description || "").trim(),
+      specificDetails: String(entry?.specificDetails || "").trim(),
+      sizes: parsedSizes.value,
+      colors: parsedColors.value,
+      fitLength: parsedFitLength.value,
+      customMeasurementsEnabled,
+      measurementFields,
+      soldOut: parseBooleanField(entry?.soldOut),
+    });
   }
 
   if (isEnabled && normalized.length === 0) {
@@ -237,6 +382,30 @@ const getProductImagesFromRequest = async (files = {}) => {
   );
 
   return Promise.all(images.map(uploadProductImage));
+};
+
+// Dedicated lightweight upload for individual set piece images (Vercel-safe single file per request)
+const uploadSetPieceImage = async (req, res) => {
+  try {
+    if (!req.file) {
+      return res.status(400).json({
+        success: false,
+        message: "No image file provided",
+      });
+    }
+
+    const uploadedImage = await uploadProductImage(req.file);
+    return res.json({
+      success: true,
+      image: uploadedImage,
+    });
+  } catch (error) {
+    console.log(error);
+    return res.status(500).json({
+      success: false,
+      message: error.message || "Failed to upload piece image",
+    });
+  }
 };
 
 // add a new product
@@ -611,11 +780,38 @@ const updateProduct = async (req, res) => {
       updateFields.image = updatedImages.filter(Boolean).slice(0, MAX_PRODUCT_IMAGES);
     }
 
+    const setPiecesChanged =
+      typeof setPieces !== "undefined" ||
+      typeof sellPiecesSeparately !== "undefined";
+    if (setPiecesChanged) {
+      const previousPiecePublicIds = collectSetPiecePublicIds(product.setPieces);
+      const nextPiecePublicIds = collectSetPiecePublicIds(parsedSetPieces.pieces);
+      const nextProductPublicIds = new Set(
+        (updateFields.image || currentImages)
+          .map((img) => img?.public_id)
+          .filter(Boolean)
+          .map(String),
+      );
+
+      for (const oldPublicId of previousPiecePublicIds) {
+        if (
+          !nextPiecePublicIds.has(oldPublicId) &&
+          !nextProductPublicIds.has(oldPublicId)
+        ) {
+          replacedPublicIds.push(oldPublicId);
+        }
+      }
+    }
+
+    const uniqueReplacedPublicIds = [...new Set(replacedPublicIds)];
+
     await productModel.findByIdAndUpdate(id, updateFields);
 
-    if (replacedPublicIds.length > 0) {
+    if (uniqueReplacedPublicIds.length > 0) {
       await Promise.allSettled(
-        replacedPublicIds.map((publicId) => cloudinary.uploader.destroy(publicId))
+        uniqueReplacedPublicIds.map((publicId) =>
+          cloudinary.uploader.destroy(publicId),
+        ),
       );
     }
 
@@ -657,13 +853,24 @@ const removeProduct = async (req, res) => {
       return res.json({ success: false, message: "Product not found" });
     }
 
-    // Delete images from Cloudinary
+    // Delete main product and set piece images from Cloudinary
+    const publicIdsToDelete = new Set();
     if (product.image && Array.isArray(product.image)) {
       for (const img of product.image) {
-        if (img.public_id) {
-          await cloudinary.uploader.destroy(img.public_id);
+        if (img?.public_id) {
+          publicIdsToDelete.add(String(img.public_id));
         }
       }
+    }
+    for (const piecePublicId of collectSetPiecePublicIds(product.setPieces)) {
+      publicIdsToDelete.add(piecePublicId);
+    }
+    if (publicIdsToDelete.size > 0) {
+      await Promise.allSettled(
+        [...publicIdsToDelete].map((publicId) =>
+          cloudinary.uploader.destroy(publicId),
+        ),
+      );
     }
 
     await productModel.findByIdAndDelete(req.body.id);
@@ -772,4 +979,6 @@ export {
   singleProduct,
   updateProduct,
   bulkUpdatePartPayment,
+  uploadSetPieceImage,
+  parseAndValidateSetPieces,
 };
