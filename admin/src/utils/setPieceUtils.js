@@ -4,7 +4,7 @@ import {
   validateMeasurementFieldsClient,
 } from "./measurementUtils.js";
 
-export const MAX_SET_PIECE_IMAGES = 4;
+export const MAX_SET_PIECE_IMAGES = 6;
 
 export const STANDARD_SIZE_SUGGESTIONS = [
   "6",

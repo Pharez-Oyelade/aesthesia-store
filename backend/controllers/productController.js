@@ -436,6 +436,7 @@ const addProduct = async (req, res) => {
       sellPiecesSeparately,
       setPieces,
       partPaymentEnabled,
+      removedImageIndices,
     } = req.body;
 
     const singleDrop = parseBooleanField(isSingleDrop);
@@ -587,6 +588,7 @@ const updateProduct = async (req, res) => {
       sellPiecesSeparately,
       setPieces,
       partPaymentEnabled,
+      removedImageIndices,
     } = req.body;
 
     const product = await productModel.findById(id);
@@ -767,6 +769,45 @@ const updateProduct = async (req, res) => {
     const replacedPublicIds = [];
     let imagesWereUpdated = false;
 
+    if (typeof removedImageIndices !== "undefined" && removedImageIndices !== "") {
+      let parsedRemoved = [];
+      try {
+        parsedRemoved = Array.isArray(removedImageIndices)
+          ? removedImageIndices
+          : JSON.parse(removedImageIndices);
+      } catch {
+        return res.json({
+          success: false,
+          message: "Invalid removedImageIndices format",
+        });
+      }
+
+      if (Array.isArray(parsedRemoved)) {
+        for (const rawIndex of parsedRemoved) {
+          const index = Number(rawIndex);
+          if (
+            !Number.isInteger(index) ||
+            index < 0 ||
+            index >= MAX_PRODUCT_IMAGES
+          ) {
+            continue;
+          }
+          const field = PRODUCT_IMAGE_FIELDS[index];
+          if (req.files?.[field]?.[0]) {
+            continue;
+          }
+          const existingImage = updatedImages[index];
+          if (existingImage) {
+            if (existingImage.public_id) {
+              replacedPublicIds.push(existingImage.public_id);
+            }
+            updatedImages[index] = null;
+            imagesWereUpdated = true;
+          }
+        }
+      }
+    }
+
     for (const [index, field] of PRODUCT_IMAGE_FIELDS.entries()) {
       const file = req.files?.[field]?.[0];
       if (!file) continue;
@@ -783,25 +824,36 @@ const updateProduct = async (req, res) => {
     }
 
     if (imagesWereUpdated) {
-      updateFields.image = updatedImages.filter(Boolean).slice(0, MAX_PRODUCT_IMAGES);
+      const finalImages = updatedImages
+        .filter(Boolean)
+        .slice(0, MAX_PRODUCT_IMAGES);
+      if (finalImages.length === 0) {
+        return res.json({
+          success: false,
+          message: "At least one product image is required",
+        });
+      }
+      updateFields.image = finalImages;
     }
 
     const setPiecesChanged =
       typeof setPieces !== "undefined" ||
       typeof sellPiecesSeparately !== "undefined";
+    const activePiecePublicIds = collectSetPiecePublicIds(
+      setPiecesChanged ? parsedSetPieces.pieces : product.setPieces,
+    );
+    const nextProductPublicIds = new Set(
+      (updateFields.image || currentImages)
+        .map((img) => img?.public_id)
+        .filter(Boolean)
+        .map(String),
+    );
+
     if (setPiecesChanged) {
       const previousPiecePublicIds = collectSetPiecePublicIds(product.setPieces);
-      const nextPiecePublicIds = collectSetPiecePublicIds(parsedSetPieces.pieces);
-      const nextProductPublicIds = new Set(
-        (updateFields.image || currentImages)
-          .map((img) => img?.public_id)
-          .filter(Boolean)
-          .map(String),
-      );
-
       for (const oldPublicId of previousPiecePublicIds) {
         if (
-          !nextPiecePublicIds.has(oldPublicId) &&
+          !activePiecePublicIds.has(oldPublicId) &&
           !nextProductPublicIds.has(oldPublicId)
         ) {
           replacedPublicIds.push(oldPublicId);
@@ -809,7 +861,11 @@ const updateProduct = async (req, res) => {
       }
     }
 
-    const uniqueReplacedPublicIds = [...new Set(replacedPublicIds)];
+    const uniqueReplacedPublicIds = [...new Set(replacedPublicIds)].filter(
+      (publicId) =>
+        !nextProductPublicIds.has(String(publicId)) &&
+        !activePiecePublicIds.has(String(publicId)),
+    );
 
     await productModel.findByIdAndUpdate(id, updateFields);
 
