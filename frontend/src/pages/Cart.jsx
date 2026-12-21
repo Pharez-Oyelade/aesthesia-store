@@ -8,6 +8,7 @@ import { trackInitiateCheckout } from "../utils/metaPixel";
 import { trackInitiateCheckout as trackInitiateCheckoutTT } from "../utils/tiktokPixel";
 import {
   resolveProductOptionPricing,
+  resolveProductOptionPrimaryImage,
   SET_PIECE_KEY,
 } from "../utils/setPieceHelpers";
 import {
@@ -117,7 +118,11 @@ const Cart = () => {
           const product = products.find((p) => p._id === item._id);
           if (!product) return null;
           const cartKey = item._id + item.size + item.color + item.mKey;
-          const mainImage = selectedImages[cartKey] || product.image[0].url;
+          const mainImage =
+            selectedImages[cartKey] ||
+            resolveProductOptionPrimaryImage(product, item.setPiece)?.url ||
+            product.image?.[0]?.url ||
+            "";
           const { unitPrice: basePrice } = resolveProductOptionPricing(
             product,
             item.setPiece,

@@ -8,6 +8,8 @@ import { resolveDiscountForCode } from "./discountService.js";
 import { calculateOrderShipping } from "./shippingService.js";
 import {
   getOrderItemSetPiece,
+  isSetPieceSoldOut,
+  resolveProductOptionImages,
   resolveProductOptionPricing,
 } from "../utils/setPieceHelpers.js";
 
@@ -121,6 +123,14 @@ export async function calculateAuthoritativeOrder({
       setPiece,
     );
 
+    if (isSetPieceSoldOut(product, setPiece)) {
+      return {
+        success: false,
+        statusCode: 400,
+        message: `"${product.name}" (${pieceLabel || setPiece}) is currently sold out`,
+      };
+    }
+
     if (!Number.isFinite(unitPrice) || unitPrice < 0) {
       return {
         success: false,
@@ -151,7 +161,7 @@ export async function calculateAuthoritativeOrder({
       _id: String(product._id),
       name: product.name,
       price: unitPrice,
-      image: Array.isArray(product.image) ? product.image.slice(0, 1) : [],
+      image: resolveProductOptionImages(product, setPiece).slice(0, 1),
       size,
       color,
       setPiece: pieceLabel || setPiece || "",
