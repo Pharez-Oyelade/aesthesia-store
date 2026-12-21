@@ -428,6 +428,7 @@ const addProduct = async (req, res) => {
       onSale,
       salePrice,
       preorder,
+      extendedProductionTime,
       weight,
       fitLength,
       customMeasurementsEnabled,
@@ -531,6 +532,7 @@ const addProduct = async (req, res) => {
       isSingleDrop: singleDrop,
       bestseller: bestseller === true || bestseller === "true" ? true : false,
       preorder: preorder === true || preorder === "true" ? true : false,
+      extendedProductionTime: parseBooleanField(extendedProductionTime),
       sizes: parseArrayField(sizes),
       colors: parseArrayField(colors),
       image: imagesData,
@@ -577,6 +579,7 @@ const updateProduct = async (req, res) => {
       onSale,
       salePrice,
       soldOut,
+      extendedProductionTime,
       weight,
       fitLength,
       customMeasurementsEnabled,
@@ -728,6 +731,9 @@ const updateProduct = async (req, res) => {
       }),
       ...(typeof soldOut !== "undefined" && {
         soldOut: parseBooleanField(soldOut),
+      }),
+      ...(typeof extendedProductionTime !== "undefined" && {
+        extendedProductionTime: parseBooleanField(extendedProductionTime),
       }),
       ...(typeof onSale !== "undefined" && {
         onSale: parseBooleanField(onSale),
