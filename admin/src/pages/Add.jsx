@@ -32,6 +32,7 @@ const Add = ({ token }) => {
   const [isSingleDrop, setIsSingleDrop] = useState(false);
   const [bestseller, setBestseller] = useState(false);
   const [preorder, setPreorder] = useState(false);
+  const [extendedProductionTime, setExtendedProductionTime] = useState(false);
   const [partPaymentEnabled, setPartPaymentEnabled] = useState(false);
   const [sizes, setSizes] = useState([]);
   const [colors, setColors] = useState([]);
@@ -122,6 +123,7 @@ const Add = ({ token }) => {
       formData.append("section", isSingleDrop ? "" : section);
       formData.append("bestseller", bestseller);
       formData.append("preorder", preorder);
+      formData.append("extendedProductionTime", extendedProductionTime);
       formData.append("partPaymentEnabled", partPaymentEnabled);
       formData.append("sizes", JSON.stringify(sizes.length > 0 ? sizes : []));
       formData.append(
@@ -186,6 +188,7 @@ const Add = ({ token }) => {
         setIsSingleDrop(false);
         setBestseller(false);
         setPreorder(false);
+        setExtendedProductionTime(false);
         setPartPaymentEnabled(false);
         setSizes([]);
         setColors([]);
@@ -525,6 +528,21 @@ const Add = ({ token }) => {
           htmlFor="preorder"
         >
           Add to preorder
+        </label>
+      </div>
+      <div className="flex items-center gap-3 mt-2">
+        <input
+          onChange={() => setExtendedProductionTime((prev) => !prev)}
+          checked={extendedProductionTime}
+          type="checkbox"
+          id="extendedProductionTime"
+          className="accent-red-700 w-5 h-5"
+        />
+        <label
+          className="cursor-pointer font-medium text-gray-700"
+          htmlFor="extendedProductionTime"
+        >
+          Extended production time (15 working days)
         </label>
       </div>
       <div className="flex items-center gap-3 mt-2">
