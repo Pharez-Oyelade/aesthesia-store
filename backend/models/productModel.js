@@ -89,6 +89,10 @@ const productSchema = new mongoose.Schema({
     type: Boolean,
     default: false,
   },
+  extendedProductionTime: {
+    type: Boolean,
+    default: false,
+  },
   partPaymentEnabled: {
     type: Boolean,
     default: false,

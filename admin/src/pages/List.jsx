@@ -50,6 +50,7 @@ const List = ({ token }) => {
     salePrice: "",
     preorder: false,
     soldOut: false,
+    extendedProductionTime: false,
     partPaymentEnabled: false,
     weight: "",
     fitLength: [],
@@ -311,6 +312,11 @@ const List = ({ token }) => {
                           : ""}
                       </span>
                     )}
+                  {item.extendedProductionTime && (
+                    <span className="inline-block w-fit px-2 py-0.5 text-[11px] font-semibold rounded-full bg-red-100 text-red-800 border border-red-200">
+                      15-Day Production
+                    </span>
+                  )}
                   {item.partPaymentEnabled && (
                     <span className="inline-block w-fit px-2 py-0.5 text-[11px] font-semibold rounded-full bg-amber-100 text-amber-900 border border-amber-200">
                       50% Part Pay / Pickup
@@ -381,6 +387,9 @@ const List = ({ token }) => {
                         bestseller: item.bestseller || false,
                         preorder: item.preorder || false,
                         soldOut: item.soldOut || false,
+                        extendedProductionTime: Boolean(
+                          item.extendedProductionTime,
+                        ),
                         partPaymentEnabled: Boolean(item.partPaymentEnabled),
                         onSale: item.onSale || false,
                         salePrice:
@@ -502,6 +511,10 @@ const List = ({ token }) => {
                   formData.append("bestseller", editFields.bestseller);
                   formData.append("preorder", editFields.preorder);
                   formData.append("soldOut", editFields.soldOut);
+                  formData.append(
+                    "extendedProductionTime",
+                    Boolean(editFields.extendedProductionTime),
+                  );
                   formData.append(
                     "partPaymentEnabled",
                     Boolean(editFields.partPaymentEnabled),
@@ -861,6 +874,21 @@ const List = ({ token }) => {
                       setEditFields((f) => ({
                         ...f,
                         soldOut: e.target.checked,
+                      }))
+                    }
+                  />
+                </label>
+
+                <label className="font-medium text-red-900">
+                  15-Day Production
+                  <input
+                    type="checkbox"
+                    className="ml-2 accent-red-600"
+                    checked={Boolean(editFields.extendedProductionTime)}
+                    onChange={(e) =>
+                      setEditFields((f) => ({
+                        ...f,
+                        extendedProductionTime: e.target.checked,
                       }))
                     }
                   />

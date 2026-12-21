@@ -7,7 +7,12 @@ import React, {
   useState,
 } from "react";
 import { Link, useParams, useSearchParams } from "react-router-dom";
-import { LuChevronDown, LuChevronUp, LuMaximize2 } from "react-icons/lu";
+import {
+  LuChevronDown,
+  LuChevronUp,
+  LuClock,
+  LuMaximize2,
+} from "react-icons/lu";
 import { shopContext } from "../context/ShopContext";
 import { assets } from "../assets/assets";
 import RelatedProducts from "../components/RelatedProducts";
@@ -970,6 +975,27 @@ const Product = () => {
                   </p>
                 )}
 
+                {/* Extended Production Time Notice */}
+                {productData.extendedProductionTime && !productData.soldOut && (
+                  <div className="mb-5 p-3.5 bg-amber-50 border border-amber-200 rounded-lg">
+                    <div className="flex items-start gap-2.5">
+                      <LuClock
+                        className="w-4 h-4 text-[#691110] mt-0.5 shrink-0"
+                        aria-hidden="true"
+                      />
+                      <div className="text-sm text-gray-800 leading-relaxed">
+                        <p className="font-semibold text-[#691110] mb-0.5">
+                          15 Working Days Production
+                        </p>
+                        <p>
+                          Kindly allow 15 working days for production. This is a
+                          premium, carefully crafted piece designed to stand out
+                        </p>
+                      </div>
+                    </div>
+                  </div>
+                )}
+
                 {/* Purchase Form */}
                 <form
                   onSubmit={handleAddToCart}
@@ -1635,9 +1661,11 @@ const Product = () => {
                     <p className="font-medium">
                       {productData.preorder && !productData.soldOut
                         ? "Preorder: ships once item becomes available"
-                        : !isHairProduct
-                          ? "7-10 working days production time"
-                          : "Delivery in 3-5 working days"}
+                        : productData.extendedProductionTime
+                          ? "15 working days production time"
+                          : !isHairProduct
+                            ? "7-10 working days production time"
+                            : "Delivery in 3-5 working days"}
                     </p>
                     <Link
                       to="/shipping-policy"
