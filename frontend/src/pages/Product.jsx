@@ -1508,11 +1508,11 @@ const Product = () => {
                   </div>
 
                   {/* Sticky Mobile / Static Desktop Purchase Bar */}
-                  <div className="fixed md:static bottom-0 left-0 w-full bg-white md:bg-transparent p-4 md:p-0 border-t md:border-none border-gray-200 shadow-[0_-4px_10px_-2px_rgba(0,0,0,0.1)] md:shadow-none z-30 md:z-auto flex flex-col gap-2">
+                  <div className="fixed md:static bottom-0 left-0 w-full bg-white md:bg-transparent px-3 py-2.5 md:p-0 border-t md:border-none border-gray-200 shadow-[0_-4px_10px_-2px_rgba(0,0,0,0.1)] md:shadow-none z-30 md:z-auto flex flex-col gap-1.5 md:gap-2">
                     {formError && (
                       <div
                         role="alert"
-                        className="flex items-center justify-center md:justify-start gap-1.5 text-red-600 font-semibold text-sm"
+                        className="flex items-center justify-center md:justify-start gap-1.5 text-red-600 font-semibold text-xs md:text-sm"
                       >
                         <svg
                           xmlns="http://www.w3.org/2000/svg"
@@ -1534,21 +1534,21 @@ const Product = () => {
                     )}
                     {!isCurrentOptionSoldOut &&
                       (totalUnitFees > 0 || quantity > 1) && (
-                        <div className="flex items-center justify-between md:justify-start md:gap-2 text-sm text-gray-700 font-medium">
+                        <div className="flex items-center justify-between md:justify-start md:gap-2 text-xs md:text-sm text-gray-700 font-medium">
                           <span>
                             Total{quantity > 1 ? ` (${quantity} items)` : ""}:
                           </span>
-                          <span className="text-base font-bold text-[#691110] inline-flex items-center">
+                          <span className="text-sm md:text-base font-bold text-[#691110] inline-flex items-center">
                             {currency}
                             {convertPrice(lineTotalPrice)}
                           </span>
                         </div>
                       )}
-                    <div className="flex items-center gap-3 justify-center md:justify-start w-full">
+                    <div className="flex items-center gap-2 md:gap-3 justify-center md:justify-start w-full">
                       <button
                         type="submit"
                         disabled={isCurrentOptionSoldOut}
-                        className={`flex-1 md:flex-none w-full md:w-auto px-8 py-3.5 md:py-3 rounded-xl text-lg font-bold shadow-lg transition-all duration-200 active:scale-95 cursor-pointer disabled:opacity-60 disabled:cursor-not-allowed disabled:active:scale-100 ${
+                        className={`flex-1 md:flex-none w-full md:w-auto px-5 md:px-8 py-2.5 md:py-3 rounded-lg md:rounded-xl text-base md:text-lg font-bold shadow-lg transition-all duration-200 active:scale-95 cursor-pointer disabled:opacity-60 disabled:cursor-not-allowed disabled:active:scale-100 ${
                           !isCurrentOptionSoldOut && missingOption
                             ? "bg-gray-900 hover:bg-gray-800 text-white"
                             : "bg-gradient-to-r from-[#691110] to-red-700 hover:from-red-800 hover:to-red-600 text-white"
@@ -1570,7 +1570,7 @@ const Product = () => {
                             ? "Remove from Wishlist"
                             : "Add to Wishlist"
                         }
-                        className={`p-3.5 md:p-3 rounded-xl border-2 transition-all flex items-center justify-center shrink-0 cursor-pointer ${
+                        className={`p-2.5 md:p-3 rounded-lg md:rounded-xl border-2 transition-all flex items-center justify-center shrink-0 cursor-pointer ${
                           isWishlisted
                             ? "border-red-600 bg-red-50 text-red-600"
                             : "border-gray-300 bg-white text-gray-500 hover:border-gray-400"
@@ -1583,7 +1583,7 @@ const Product = () => {
                           strokeWidth={1.5}
                           stroke="currentColor"
                           aria-hidden="true"
-                          className="w-6 h-6"
+                          className="w-5 h-5 md:w-6 md:h-6"
                         >
                           <path
                             strokeLinecap="round"
