@@ -6,6 +6,7 @@ import {
   singleProduct,
   updateProduct,
   bulkUpdatePartPayment,
+  uploadSetPieceImage,
 } from "../controllers/productController.js";
 import upload from "../middleware/multer.js";
 import adminAuth from "../middleware/adminAuth.js";
@@ -15,6 +16,14 @@ const productRouter = express.Router();
 
 // Route for listing all products
 productRouter.get("/list", listProducts);
+
+// Route for uploading an individual set piece image (1 file per request)
+productRouter.post(
+  "/upload-piece-image",
+  adminAuth,
+  upload.single("image"),
+  uploadSetPieceImage,
+);
 
 // route for adding a new product
 productRouter.post(

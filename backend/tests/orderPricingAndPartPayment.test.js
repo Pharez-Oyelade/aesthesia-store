@@ -690,3 +690,87 @@ test("placeOrder (COD) is disabled by default unless COD_ENABLED=true", async ()
     if (prevCod !== undefined) process.env.COD_ENABLED = prevCod;
   }
 });
+
+test("calculateAuthoritativeOrder enforces piece-level soldOut and stores piece primary image", async (t) => {
+  const mixedSetProduct = {
+    _id: "65f1a2b3c4d5e6f7a8b9c555",
+    name: "Adire Detailed Set",
+    price: 75000,
+    onSale: false,
+    salePrice: 0,
+    weight: 700,
+    soldOut: false,
+    partPaymentEnabled: false,
+    image: [{ url: "https://example.com/full-set.jpg", public_id: "full1" }],
+    sellPiecesSeparately: true,
+    setPieces: [
+      {
+        name: "Top",
+        price: 30000,
+        salePrice: 0,
+        weight: 250,
+        soldOut: true,
+        images: [{ url: "https://example.com/top.jpg", public_id: "top1" }],
+      },
+      {
+        name: "Trousers",
+        price: 45000,
+        salePrice: 0,
+        weight: 450,
+        soldOut: false,
+        images: [{ url: "https://example.com/trousers.jpg", public_id: "tr1" }],
+      },
+      {
+        name: "Scarf",
+        price: 12000,
+        salePrice: 0,
+        weight: 100,
+        soldOut: false,
+        images: [],
+      },
+    ],
+  };
+
+  t.mock.method(productModel, "find", () => ({
+    lean: async () => [mixedSetProduct],
+  }));
+
+  // 1. Sold-out individual piece is blocked
+  const soldOutPieceRes = await calculateAuthoritativeOrder({
+    items: [
+      {
+        _id: mixedSetProduct._id,
+        setPiece: "Top",
+        quantity: 1,
+      },
+    ],
+    address: {
+      country: "Nigeria",
+      state: "Lagos",
+      deliveryLocation: "Lekki Phase 1",
+    },
+  });
+  assert.equal(soldOutPieceRes.success, false);
+  assert.equal(soldOutPieceRes.statusCode, 400);
+  assert.match(soldOutPieceRes.message, /Top.*sold out/i);
+
+  // 2. Full Set, available detailed piece (uses piece image), and simple sibling piece (parent fallback) succeed
+  const okRes = await calculateAuthoritativeOrder({
+    items: [
+      { _id: mixedSetProduct._id, setPiece: "Full Set", quantity: 1 },
+      { _id: mixedSetProduct._id, setPiece: "Trousers", quantity: 1 },
+      { _id: mixedSetProduct._id, setPiece: "Scarf", quantity: 1 },
+    ],
+    address: {
+      country: "Nigeria",
+      state: "Lagos",
+      deliveryLocation: "Lekki Phase 1",
+    },
+  });
+  assert.equal(okRes.success, true);
+  assert.equal(okRes.items.length, 3);
+  assert.equal(okRes.items[0].image[0].url, "https://example.com/full-set.jpg");
+  assert.equal(okRes.items[1].image[0].url, "https://example.com/trousers.jpg");
+  assert.equal(okRes.items[2].image[0].url, "https://example.com/full-set.jpg");
+  assert.equal(okRes.itemsSubtotal, 132000);
+});

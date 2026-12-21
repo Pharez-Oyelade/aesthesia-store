@@ -1,4 +1,5 @@
 export const MAX_PRODUCT_IMAGES = 8;
+export const MAX_SET_PIECE_IMAGES = 4;
 
 export const PRODUCT_IMAGE_FIELDS = Array.from(
   { length: MAX_PRODUCT_IMAGES },

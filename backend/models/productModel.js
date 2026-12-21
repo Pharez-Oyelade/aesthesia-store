@@ -138,6 +138,32 @@ const productSchema = new mongoose.Schema({
         price: { type: Number, required: true, min: 0 },
         salePrice: { type: Number, default: 0, min: 0 },
         weight: { type: Number, default: null, min: 0 },
+        images: {
+          type: [
+            {
+              url: { type: String, required: true },
+              public_id: { type: String, required: true },
+            },
+          ],
+          default: [],
+        },
+        description: { type: String, default: "", trim: true },
+        specificDetails: { type: String, default: "", trim: true },
+        sizes: { type: [String], default: null },
+        colors: { type: [String], default: null },
+        fitLength: { type: [String], default: null },
+        customMeasurementsEnabled: { type: Boolean, default: null },
+        measurementFields: {
+          type: [
+            {
+              name: { type: String, required: true, trim: true },
+              label: { type: String, required: true, trim: true },
+              placeholder: { type: String, default: "", trim: true },
+            },
+          ],
+          default: null,
+        },
+        soldOut: { type: Boolean, default: false },
       },
     ],
     default: [],

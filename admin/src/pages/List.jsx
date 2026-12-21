@@ -9,7 +9,10 @@ import CollectionSelect from "../components/CollectionSelect";
 import SetPiecesEditor from "../components/SetPiecesEditor";
 import MeasurementFieldsEditor from "../components/MeasurementFieldsEditor";
 import {
+  hydrateSetPieceForEditor,
+  isSetPieceDetailed,
   serializeSetPiecesForApi,
+  uploadPendingSetPieceImages,
   validateSetPiecesClient,
 } from "../utils/setPieceUtils";
 import {
@@ -303,6 +306,9 @@ const List = ({ token }) => {
                       <span className="inline-block w-fit px-2 py-0.5 text-[11px] font-semibold rounded-full bg-purple-100 text-purple-800">
                         Set + {item.setPieces.length} piece
                         {item.setPieces.length === 1 ? "" : "s"}
+                        {item.setPieces.some(isSetPieceDetailed)
+                          ? " · Detailed"
+                          : ""}
                       </span>
                     )}
                   {item.partPaymentEnabled && (
@@ -384,15 +390,7 @@ const List = ({ token }) => {
                             : "",
                         sellPiecesSeparately: Boolean(item.sellPiecesSeparately),
                         setPieces: Array.isArray(item.setPieces)
-                          ? item.setPieces.map((p) => ({
-                              name: p.name || "",
-                              price: p.price ?? "",
-                              salePrice: p.salePrice > 0 ? p.salePrice : "",
-                              weight:
-                                p.weight !== undefined && p.weight !== null
-                                  ? p.weight
-                                  : "",
-                            }))
+                          ? item.setPieces.map(hydrateSetPieceForEditor)
                           : [],
                         customMeasurementsEnabled:
                           item.customMeasurementsEnabled !== false,
@@ -516,6 +514,25 @@ const List = ({ token }) => {
                     "fitLength",
                     JSON.stringify(editFields.fitLength),
                   );
+                  let uploadedSetPieces = editFields.setPieces;
+                  if (
+                    Array.isArray(editFields.setPieces) &&
+                    editFields.setPieces.length > 0
+                  ) {
+                    uploadedSetPieces = await uploadPendingSetPieceImages(
+                      editFields.setPieces,
+                      {
+                        backendUrl,
+                        token,
+                        axiosInstance: axios,
+                      },
+                    );
+                    setEditFields((f) => ({
+                      ...f,
+                      setPieces: uploadedSetPieces,
+                    }));
+                  }
+
                   formData.append(
                     "sellPiecesSeparately",
                     editFields.sellPiecesSeparately,
@@ -523,7 +540,7 @@ const List = ({ token }) => {
                   formData.append(
                     "setPieces",
                     JSON.stringify(
-                      serializeSetPiecesForApi(editFields.setPieces),
+                      serializeSetPiecesForApi(uploadedSetPieces),
                     ),
                   );
                   formData.append(

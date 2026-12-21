@@ -1,3 +1,8 @@
+import {
+  resolveProductMeasurementFields,
+  sanitizeMeasurementKey,
+} from "./measurementHelpers.js";
+
 export const SET_PIECE_KEY = "setPiece";
 export const FULL_SET_LABEL = "Full Set";
 
@@ -30,6 +35,102 @@ export const findMatchingSetPiece = (product, setPieceName = "") => {
         String(piece?.name || "").trim().toLowerCase() === normalized,
     ) || null
   );
+};
+
+export const isPieceDetailed = (piece) => {
+  if (!piece) return false;
+  const hasImages =
+    Array.isArray(piece.images) && piece.images.some((img) => Boolean(img?.url));
+  const hasDescription = Boolean(String(piece.description || "").trim());
+  const hasSpecificDetails = Boolean(
+    String(piece.specificDetails || "").trim(),
+  );
+  return hasImages || hasDescription || hasSpecificDetails;
+};
+
+export const hasDetailedSetPieces = (product) =>
+  hasSeparatePieces(product) && product.setPieces.some(isPieceDetailed);
+
+export const isSetPieceSoldOut = (product, setPieceName = "") => {
+  if (!product) return false;
+  if (product.soldOut) return true;
+  const matchedPiece = findMatchingSetPiece(product, setPieceName);
+  return Boolean(matchedPiece?.soldOut);
+};
+
+const filterValidImages = (images) =>
+  Array.isArray(images)
+    ? images.filter(
+        (img) => Boolean(img && typeof img.url === "string" && img.url.trim()),
+      )
+    : [];
+
+export const resolveProductOptionImages = (product, setPieceName = "") => {
+  if (!product) return [];
+  const matchedPiece = findMatchingSetPiece(product, setPieceName);
+  const pieceImages = filterValidImages(matchedPiece?.images);
+  if (pieceImages.length > 0) {
+    return pieceImages;
+  }
+  return filterValidImages(product.image);
+};
+
+export const resolveProductOptionPrimaryImage = (product, setPieceName = "") => {
+  const images = resolveProductOptionImages(product, setPieceName);
+  return images[0] || null;
+};
+
+const normalizeMeasurementFieldsList = (fields = []) =>
+  (Array.isArray(fields) ? fields : [])
+    .map((field) => {
+      const label = String(field?.label || "").trim();
+      const name = sanitizeMeasurementKey(field?.name || label);
+      if (!label || !name) return null;
+      return {
+        name,
+        label,
+        placeholder: String(field?.placeholder || "").trim(),
+      };
+    })
+    .filter(Boolean);
+
+const slugifyPieceParam = (value = "") =>
+  String(value || "")
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .trim()
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, "-")
+    .replace(/^-+|-+$/g, "");
+
+export const getSetPieceQueryParam = (pieceName = "") =>
+  slugifyPieceParam(pieceName);
+
+export const findSetPieceByQueryParam = (product, rawParam = "") => {
+  if (!hasSeparatePieces(product)) return "";
+  const trimmed = String(rawParam || "").trim();
+  if (!trimmed) return "";
+
+  const normalizedSlug = slugifyPieceParam(trimmed);
+  const lowerRaw = trimmed.toLowerCase();
+
+  if (
+    lowerRaw === FULL_SET_LABEL.toLowerCase() ||
+    normalizedSlug === slugifyPieceParam(FULL_SET_LABEL)
+  ) {
+    return FULL_SET_LABEL;
+  }
+
+  const matched = product.setPieces.find((piece) => {
+    const pieceName = String(piece?.name || "").trim();
+    if (!pieceName) return false;
+    return (
+      pieceName.toLowerCase() === lowerRaw ||
+      slugifyPieceParam(pieceName) === normalizedSlug
+    );
+  });
+
+  return matched ? String(matched.name || "").trim() : "";
 };
 
 export const resolveProductOptionPricing = (product, setPieceName = "") => {
@@ -83,18 +184,157 @@ export const resolveProductOptionPricing = (product, setPieceName = "") => {
   };
 };
 
+export const resolveProductOptionDetails = (
+  product,
+  setPieceName = "",
+  { isHair = false } = {},
+) => {
+  const pricing = resolveProductOptionPricing(product, setPieceName);
+  const parentImages = filterValidImages(product?.image);
+  const parentDescription = String(product?.description || "");
+  const parentSpecificDetails = String(product?.specificDetails || "");
+  const parentSizes = Array.isArray(product?.sizes) ? product.sizes : [];
+  const parentColors = Array.isArray(product?.colors) ? product.colors : [];
+  const parentFitLength = Array.isArray(product?.fitLength)
+    ? product.fitLength
+    : [];
+  const parentMeasurementFields = resolveProductMeasurementFields(product, {
+    isHair,
+  });
+
+  if (!product) {
+    return {
+      ...pricing,
+      soldOut: false,
+      isPieceSoldOut: false,
+      images: [],
+      primaryImageUrl: "",
+      isUsingPieceImages: false,
+      description: "",
+      isUsingPieceDescription: false,
+      specificDetails: "",
+      sizes: [],
+      colors: [],
+      fitLength: [],
+      customMeasurementsEnabled: null,
+      measurementFields: [],
+    };
+  }
+
+  const matchedPiece = findMatchingSetPiece(product, setPieceName);
+  if (!matchedPiece) {
+    return {
+      ...pricing,
+      soldOut: Boolean(product.soldOut),
+      isPieceSoldOut: false,
+      images: parentImages,
+      primaryImageUrl: parentImages[0]?.url || "",
+      isUsingPieceImages: false,
+      description: parentDescription,
+      isUsingPieceDescription: false,
+      specificDetails: parentSpecificDetails,
+      sizes: parentSizes,
+      colors: parentColors,
+      fitLength: parentFitLength,
+      customMeasurementsEnabled: product.customMeasurementsEnabled ?? null,
+      measurementFields: parentMeasurementFields,
+    };
+  }
+
+  const pieceImages = filterValidImages(matchedPiece.images);
+  const isUsingPieceImages = pieceImages.length > 0;
+  const images = isUsingPieceImages ? pieceImages : parentImages;
+
+  const trimmedPieceDescription = String(matchedPiece.description || "").trim();
+  const isUsingPieceDescription = Boolean(trimmedPieceDescription);
+  const description = isUsingPieceDescription
+    ? trimmedPieceDescription
+    : parentDescription;
+
+  const trimmedPieceSpecificDetails = String(
+    matchedPiece.specificDetails || "",
+  ).trim();
+  const specificDetails = trimmedPieceSpecificDetails
+    ? trimmedPieceSpecificDetails
+    : isUsingPieceDescription
+      ? ""
+      : parentSpecificDetails;
+
+  const sizes = Array.isArray(matchedPiece.sizes)
+    ? matchedPiece.sizes
+    : parentSizes;
+  const colors = Array.isArray(matchedPiece.colors)
+    ? matchedPiece.colors
+    : parentColors;
+  const fitLength = Array.isArray(matchedPiece.fitLength)
+    ? matchedPiece.fitLength
+    : parentFitLength;
+
+  let customMeasurementsEnabled = product.customMeasurementsEnabled ?? null;
+  let measurementFields = parentMeasurementFields;
+  if (matchedPiece.customMeasurementsEnabled === false) {
+    customMeasurementsEnabled = false;
+    measurementFields = [];
+  } else if (matchedPiece.customMeasurementsEnabled === true) {
+    customMeasurementsEnabled = true;
+    measurementFields = normalizeMeasurementFieldsList(
+      matchedPiece.measurementFields,
+    );
+  }
+
+  const isPieceSoldOut = Boolean(matchedPiece.soldOut);
+
+  return {
+    ...pricing,
+    soldOut: Boolean(product.soldOut || isPieceSoldOut),
+    isPieceSoldOut,
+    images,
+    primaryImageUrl: images[0]?.url || "",
+    isUsingPieceImages,
+    description,
+    isUsingPieceDescription,
+    specificDetails,
+    sizes,
+    colors,
+    fitLength,
+    customMeasurementsEnabled,
+    measurementFields,
+  };
+};
+
 export const getSetPieceOptions = (product) => {
   if (!hasSeparatePieces(product)) return [];
+
+  const parentImages = filterValidImages(product?.image);
 
   return [
     {
       name: FULL_SET_LABEL,
       ...resolveProductOptionPricing(product, FULL_SET_LABEL),
+      primaryImageUrl: parentImages[0]?.url || "",
+      imageCount: parentImages.length,
+      description: String(product?.description || "").trim(),
+      specificDetails: String(product?.specificDetails || "").trim(),
+      soldOut: Boolean(product?.soldOut),
+      hasDetails: false,
+      isIndividualPiece: false,
     },
-    ...product.setPieces.map((piece) => ({
-      name: String(piece.name || "").trim(),
-      ...resolveProductOptionPricing(product, piece.name),
-    })),
+    ...product.setPieces.map((piece) => {
+      const pieceImages = filterValidImages(piece?.images);
+      const name = String(piece?.name || "").trim();
+      return {
+        name,
+        ...resolveProductOptionPricing(product, name),
+        primaryImageUrl: pieceImages[0]?.url || "",
+        imageCount: pieceImages.length,
+        description: String(piece?.description || "").trim(),
+        specificDetails: String(piece?.specificDetails || "").trim(),
+        soldOut: Boolean(product?.soldOut || piece?.soldOut),
+        isPieceSoldOut: Boolean(piece?.soldOut),
+        hasDetails: isPieceDetailed(piece),
+        isIndividualPiece: true,
+      };
+    }),
   ];
 };
 
@@ -113,11 +353,17 @@ export const getProductCardPricing = (product) => {
     };
   }
 
-  const options = getSetPieceOptions(product).filter((opt) => opt.unitPrice > 0);
-  const lowestOption = options.reduce(
+  const allPricedOptions = getSetPieceOptions(product).filter(
+    (opt) => opt.unitPrice > 0,
+  );
+  const availableOptions = allPricedOptions.filter((opt) => !opt.soldOut);
+  const optionsPool =
+    availableOptions.length > 0 ? availableOptions : allPricedOptions;
+
+  const lowestOption = optionsPool.reduce(
     (lowest, current) =>
       current.unitPrice < lowest.unitPrice ? current : lowest,
-    fullSet,
+    optionsPool[0] || fullSet,
   );
 
   return {
