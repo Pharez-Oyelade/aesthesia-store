@@ -126,17 +126,30 @@ test("admin hydrate -> serialize -> backend parse preserves inherit, none, custo
 });
 
 test("client and server validation reject invalid images, empty custom measurements, reserved/duplicate names, and bad numbers", () => {
-  // Too many images (>4)
-  const fiveImages = Array.from({ length: 5 }, (_, i) => ({
+  // Max 6 images allowed; 7 images rejected
+  const sixImages = Array.from({ length: 6 }, (_, i) => ({
     url: `https://example.com/${i}.jpg`,
     public_id: `img_${i}`,
   }));
   assert.equal(
-    parseAndValidateSetPieces([{ name: "Top", price: 20000, images: fiveImages }], true).valid,
+    parseAndValidateSetPieces([{ name: "Top", price: 20000, images: sixImages }], true).valid,
+    true,
+  );
+  assert.equal(
+    validateSetPiecesClient([{ name: "Top", price: 20000, images: sixImages }], true),
+    null,
+  );
+
+  const sevenImages = Array.from({ length: 7 }, (_, i) => ({
+    url: `https://example.com/${i}.jpg`,
+    public_id: `img_${i}`,
+  }));
+  assert.equal(
+    parseAndValidateSetPieces([{ name: "Top", price: 20000, images: sevenImages }], true).valid,
     false,
   );
   assert.notEqual(
-    validateSetPiecesClient([{ name: "Top", price: 20000, images: fiveImages }], true),
+    validateSetPiecesClient([{ name: "Top", price: 20000, images: sevenImages }], true),
     null,
   );
 
@@ -332,4 +345,67 @@ test("removeProduct deletes both main product images and all set piece images fr
 
   assert.equal(res.jsonPayload.success, true);
   assert.deepEqual(destroyedIds.sort(), ["main_1", "piece_1", "piece_2"]);
+});
+
+test("updateProduct removes individual main product images and blocks removing the last remaining image", async (t) => {
+  const destroyedIds = [];
+  let savedUpdate = null;
+  t.mock.method(cloudinary.uploader, "destroy", async (publicId) => {
+    destroyedIds.push(publicId);
+    return { result: "ok" };
+  });
+
+  const existingProduct = {
+    _id: "65f1a2b3c4d5e6f7a8b9c777",
+    name: "Haven Gown",
+    slug: "haven-gown",
+    section: "Unfold",
+    isSingleDrop: false,
+    image: [
+      { url: "https://example.com/img1.jpg", public_id: "main_keep" },
+      { url: "https://example.com/img2.jpg", public_id: "main_remove" },
+    ],
+    sellPiecesSeparately: false,
+    setPieces: [],
+  };
+
+  t.mock.method(productModel, "findById", async () => existingProduct);
+  t.mock.method(productModel, "findByIdAndUpdate", async (_id, update) => {
+    savedUpdate = update;
+    return existingProduct;
+  });
+
+  // Removing all images is rejected without deleting from Cloudinary
+  const badRes = createMockRes();
+  await updateProduct(
+    {
+      body: {
+        id: existingProduct._id,
+        removedImageIndices: JSON.stringify([0, 1]),
+      },
+      files: {},
+    },
+    badRes,
+  );
+  assert.equal(badRes.jsonPayload.success, false);
+  assert.match(badRes.jsonPayload.message, /At least one product image/i);
+  assert.equal(destroyedIds.length, 0);
+
+  // Removing index 1 keeps index 0 and destroys only main_remove
+  const okRes = createMockRes();
+  await updateProduct(
+    {
+      body: {
+        id: existingProduct._id,
+        removedImageIndices: JSON.stringify([1]),
+      },
+      files: {},
+    },
+    okRes,
+  );
+  assert.equal(okRes.jsonPayload.success, true);
+  assert.deepEqual(savedUpdate.image, [
+    { url: "https://example.com/img1.jpg", public_id: "main_keep" },
+  ]);
+  assert.deepEqual(destroyedIds, ["main_remove"]);
 });

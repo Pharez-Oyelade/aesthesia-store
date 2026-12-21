@@ -61,6 +61,7 @@ const List = ({ token }) => {
     measurementFields: [],
   });
   const [editImages, setEditImages] = useState(createEmptyProductImages);
+  const [removedImageSlots, setRemovedImageSlots] = useState(() => new Set());
   const [search, setSearch] = useState("");
   const [showSearch, setShowSearch] = useState(false);
 
@@ -148,11 +149,42 @@ const List = ({ token }) => {
         imageIndex === index ? file : image,
       ),
     );
+    if (file) {
+      setRemovedImageSlots((prev) => {
+        if (!prev.has(index)) return prev;
+        const next = new Set(prev);
+        next.delete(index);
+        return next;
+      });
+    }
   };
+
+  const removeEditImage = (index) => {
+    setEditImages((currentImages) =>
+      currentImages.map((image, imageIndex) =>
+        imageIndex === index ? null : image,
+      ),
+    );
+    if (editProduct?.image?.[index]?.url) {
+      setRemovedImageSlots((prev) => {
+        const next = new Set(prev);
+        next.add(index);
+        return next;
+      });
+    }
+  };
+
+  const hasEditImageAtSlot = (index) =>
+    Boolean(
+      editImages[index] ||
+        (!removedImageSlots.has(index) && editProduct?.image?.[index]?.url),
+    );
 
   const getEditImagePreview = (index) => {
     const replacementImage = editImages[index];
-    const existingImageUrl = editProduct?.image?.[index]?.url;
+    const existingImageUrl = removedImageSlots.has(index)
+      ? null
+      : editProduct?.image?.[index]?.url;
 
     if (replacementImage) {
       return URL.createObjectURL(replacementImage);
@@ -366,6 +398,7 @@ const List = ({ token }) => {
                       );
                       setEditProduct(item);
                       setEditImages(createEmptyProductImages());
+                      setRemovedImageSlots(new Set());
                       setEditFields({
                         name: item.name || "",
                         slug: item.slug || "",
@@ -464,6 +497,14 @@ const List = ({ token }) => {
             <form
               onSubmit={async (e) => {
                 e.preventDefault();
+                const hasRemainingProductImage = Array.from(
+                  { length: MAX_PRODUCT_IMAGES },
+                  (_, idx) => hasEditImageAtSlot(idx),
+                ).some(Boolean);
+                if (!hasRemainingProductImage) {
+                  toast.error("At least one product image is required");
+                  return;
+                }
                 if (!editFields.isSingleDrop && !String(editFields.section || "").trim()) {
                   toast.error("Please select a collection or mark as a Single Drop");
                   return;
@@ -569,6 +610,13 @@ const List = ({ token }) => {
                     ),
                   );
 
+                  if (removedImageSlots.size > 0) {
+                    formData.append(
+                      "removedImageIndices",
+                      JSON.stringify([...removedImageSlots]),
+                    );
+                  }
+
                   editImages.forEach((image, index) => {
                     if (image) {
                       formData.append(`image${index + 1}`, image);
@@ -590,6 +638,7 @@ const List = ({ token }) => {
                     setIsSaving(false);
                     setEditProduct(null);
                     setEditImages(createEmptyProductImages());
+                    setRemovedImageSlots(new Set());
                     await fetchList();
                   } else {
                     toast.error(response.data.message);
@@ -607,24 +656,44 @@ const List = ({ token }) => {
                   Product Images
                 </p>
                 <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
-                  {Array.from({ length: MAX_PRODUCT_IMAGES }, (_, index) => (
-                    <label key={index} htmlFor={`edit-image${index + 1}`}>
-                      <img
-                        className="w-24 h-24 object-cover rounded-xl border-2 border-gray-200 cursor-pointer"
-                        src={getEditImagePreview(index)}
-                        alt={`Product image ${index + 1}`}
-                      />
-                      <input
-                        onChange={(e) =>
-                          updateEditImage(index, e.target.files[0])
-                        }
-                        type="file"
-                        id={`edit-image${index + 1}`}
-                        accept="image/*"
-                        hidden
-                      />
-                    </label>
-                  ))}
+                  {Array.from({ length: MAX_PRODUCT_IMAGES }, (_, index) => {
+                    const hasImage = hasEditImageAtSlot(index);
+                    return (
+                      <div key={index} className="relative w-24 h-24">
+                        <label
+                          htmlFor={`edit-image${index + 1}`}
+                          className="block w-full h-full"
+                        >
+                          <img
+                            className="w-full h-full object-cover rounded-xl border-2 border-gray-200 cursor-pointer"
+                            src={getEditImagePreview(index)}
+                            alt={`Product image ${index + 1}`}
+                          />
+                          <input
+                            onChange={(e) => {
+                              const file = e.target.files?.[0];
+                              if (file) updateEditImage(index, file);
+                              e.target.value = "";
+                            }}
+                            type="file"
+                            id={`edit-image${index + 1}`}
+                            accept="image/*"
+                            hidden
+                          />
+                        </label>
+                        {hasImage && (
+                          <button
+                            type="button"
+                            onClick={() => removeEditImage(index)}
+                            aria-label={`Remove product image ${index + 1}`}
+                            className="absolute top-1 right-1 w-6 h-6 rounded-full bg-black/70 text-white text-xs font-bold flex items-center justify-center hover:bg-red-600 transition cursor-pointer"
+                          >
+                            ×
+                          </button>
+                        )}
+                      </div>
+                    );
+                  })}
                 </div>
               </div>
 

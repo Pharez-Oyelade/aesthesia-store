@@ -231,20 +231,36 @@ const Add = ({ token }) => {
         <p className="mb-2 font-semibold text-gray-700">Upload Image</p>
         <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
           {images.map((image, index) => (
-            <label key={index} htmlFor={`image${index + 1}`}>
-              <img
-                className="w-24 sm:w-32 h-24 sm:h-32 object-cover rounded-xl border-2 border-gray-200 cursor-pointer"
-                src={!image ? assets.upload_area : URL.createObjectURL(image)}
-                alt={`Product upload ${index + 1}`}
-              />
-              <input
-                onChange={(e) => updateImage(index, e.target.files[0])}
-                type="file"
-                id={`image${index + 1}`}
-                accept="image/*"
-                hidden
-              />
-            </label>
+            <div key={index} className="relative w-24 sm:w-32 h-24 sm:h-32">
+              <label htmlFor={`image${index + 1}`} className="block w-full h-full">
+                <img
+                  className="w-full h-full object-cover rounded-xl border-2 border-gray-200 cursor-pointer"
+                  src={!image ? assets.upload_area : URL.createObjectURL(image)}
+                  alt={`Product upload ${index + 1}`}
+                />
+                <input
+                  onChange={(e) => {
+                    const file = e.target.files?.[0];
+                    if (file) updateImage(index, file);
+                    e.target.value = "";
+                  }}
+                  type="file"
+                  id={`image${index + 1}`}
+                  accept="image/*"
+                  hidden
+                />
+              </label>
+              {image && (
+                <button
+                  type="button"
+                  onClick={() => updateImage(index, null)}
+                  aria-label={`Remove product image ${index + 1}`}
+                  className="absolute top-1 right-1 w-6 h-6 rounded-full bg-black/70 text-white text-xs font-bold flex items-center justify-center hover:bg-red-600 transition cursor-pointer"
+                >
+                  ×
+                </button>
+              )}
+            </div>
           ))}
         </div>
       </div>

@@ -366,7 +366,7 @@ const SetPiecesEditor = ({
                         <p className="text-[11px] text-gray-500 mb-2">
                           Leave empty to display the main product&apos;s gallery when this piece is selected.
                         </p>
-                        <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
+                        <div className="grid grid-cols-2 sm:grid-cols-3 gap-2.5">
                           {slots.map((slotImage, slotIndex) => {
                             const inputId = `${idPrefix}-piece-${index}-img-${slotIndex}`;
                             return (
